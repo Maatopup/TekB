@@ -1,0 +1,51 @@
+{
+  "name": "tekb-vtu-saas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TekB \u2014 multi-tenant Nigerian VTU platform (web + Android + WhatsApp)",
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3000",
+    "build": "next build",
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:studio": "drizzle-kit studio",
+    "setup": "npm run db:migrate && npm run db:seed",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@fontsource-variable/inter": "^5.2.8",
+    "@fontsource-variable/manrope": "^5.2.8",
+    "bcryptjs": "3.0.3",
+    "clsx": "2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "jose": "6.3.1",
+    "lucide-react": "0.554.0",
+    "next": "15.5.9",
+    "nodemailer": "7.0.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.3.1",
+    "web-push": "3.6.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@types/bcryptjs": "2.4.6",
+    "@types/node": "22.19.1",
+    "@types/nodemailer": "7.0.4",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@types/web-push": "3.6.4",
+    "autoprefixer": "10.4.21",
+    "drizzle-kit": "^0.31.8",
+    "postcss": "8.5.6",
+    "tailwindcss": "3.4.19",
+    "tsx": "^4.20.6",
+    "typescript": "5.9.3"
+  }
+}

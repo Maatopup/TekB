@@ -1,0 +1,117 @@
+import type { ProviderConfig } from '@/db/schema';
+import type { ServiceType } from '@/lib/constants';
+
+export const ALL_SERVICES: ServiceType[] = [
+  'DATA',
+  'AIRTIME',
+  'ELECTRICITY',
+  'CABLE',
+  'RECHARGE_PIN',
+  'EXAM_PIN',
+];
+
+const commonEndpoints: ProviderConfig['endpoints'] = {
+  DATA: '/api/v1/data',
+  AIRTIME: '/api/v1/airtime',
+  ELECTRICITY: '/api/v1/electricity',
+  CABLE: '/api/v1/cable',
+  RECHARGE_PIN: '/api/v1/recharge-pin',
+  EXAM_PIN: '/api/v1/exam-pin',
+};
+
+const commonMappings: ProviderConfig['mappings'] = {
+  request: {
+    network: 'network',
+    phone: 'phone',
+    plan: 'plan',
+    amount: 'amount',
+    biller: 'biller',
+    meterType: 'meter_type',
+    reference: 'reference',
+    callbackUrl: 'callback_url',
+  },
+  statusPath: 'status',
+  messagePath: 'message',
+  referencePath: 'data.reference',
+  customerNamePath: 'data.customer_name',
+  successValues: ['success', 'successful', 'true', '00', '200', 'completed'],
+  pendingValues: ['pending', 'processing', 'queued'],
+};
+
+/**
+ * Starting points for the three VTU vendors requested by the business.
+ * Vendor docs are behind a login, so the endpoint paths/field names below are
+ * editable defaults: open Admin → API Providers, edit the provider and paste
+ * the exact endpoint + field mapping from your vendor dashboard. The adapter
+ * handles bearer tokens, API-key headers, header pairs and JSON field mapping.
+ */
+export function defaultProviderConfig(adapterKey: string): ProviderConfig {
+  switch (adapterKey) {
+    case 'maatopup':
+      return {
+        baseUrl: 'https://maatopup.com',
+        authType: 'bearer',
+        timeoutMs: 20000,
+        endpoints: { ...commonEndpoints },
+        verifyEndpoint: '/api/v1/verify-customer',
+        statusEndpoint: '/api/v1/transaction/{reference}',
+        testEndpoint: '/',
+        mappings: { ...commonMappings },
+        amountUnit: 'naira',
+      };
+    case 'quicklysim':
+      return {
+        baseUrl: 'https://quicklysim.com',
+        authType: 'api-key',
+        apiKeyHeader: 'x-api-key',
+        timeoutMs: 20000,
+        endpoints: {
+          DATA: '/api/v1/data',
+          AIRTIME: '/api/v1/airtime',
+        },
+        verifyEndpoint: '/api/v1/verify',
+        statusEndpoint: '/api/v1/transaction/{reference}',
+        testEndpoint: '/',
+        mappings: { ...commonMappings },
+        amountUnit: 'naira',
+      };
+    case 'tekbhub':
+    default:
+      return {
+        baseUrl: 'https://tekbhub.com',
+        authType: 'bearer',
+        timeoutMs: 20000,
+        endpoints: { ...commonEndpoints },
+        verifyEndpoint: '/api/v1/verify-customer',
+        statusEndpoint: '/api/v1/transactions/{reference}',
+        testEndpoint: '/',
+        mappings: { ...commonMappings },
+        amountUnit: 'naira',
+      };
+  }
+}
+
+export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; label: string; hint?: string }>> = {
+  tekbhub: [
+    { key: 'token', label: 'API token', hint: 'Found in your TekB Hub dashboard → API settings' },
+    { key: 'apiKey', label: 'API key (if required)' },
+  ],
+  maatopup: [
+    { key: 'apiKey', label: 'API token', hint: 'Maatopup dashboard → Developer → API token' },
+    { key: 'token', label: 'Bearer token (if different)' },
+  ],
+  quicklysim: [
+    { key: 'apiKey', label: 'API key', hint: 'QuicklySIM → API access' },
+  ],
+  generic: [
+    { key: 'token', label: 'Token / API key' },
+    { key: 'apiSecret', label: 'API secret (header-pair auth)' },
+  ],
+  mock: [],
+  payvessel: [
+    { key: 'apiKey', label: 'PayVessel API key' },
+    { key: 'apiSecret', label: 'PayVessel API secret' },
+    { key: 'businessId', label: 'Business ID' },
+    { key: 'webhookSecret', label: 'Webhook secret (optional override)' },
+  ],
+};

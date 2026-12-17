@@ -1,0 +1,347 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Archive, Layers, Pencil, Plus, Search, Tv, Wifi, Zap } from 'lucide-react';
+import { api, ApiClientError, formatNairaClient } from '@/lib/client';
+import { NETWORKS, NETWORK_META } from '@/lib/constants';
+import { cn } from '@/lib/cn';
+import { Button, Field, Input, Modal, Select } from '@/components/ui';
+import { useToast } from '@/components/toast';
+
+interface Plan {
+  id: string;
+  service: string;
+  network: string;
+  code: string;
+  name: string;
+  size: string | null;
+  validity: string | null;
+  price: number;
+  costPrice: number | null;
+  isActive: boolean;
+  sortOrder: number;
+  providerCodesJson: Record<string, string> | null;
+}
+
+interface Biller {
+  id: string;
+  service: string;
+  code: string;
+  name: string;
+  shortName: string | null;
+  requiresValidation: boolean;
+  meterTypesJson: string[] | null;
+  isActive: boolean;
+  providerCodesJson: Record<string, string> | null;
+}
+
+export function CatalogClient() {
+  const { toast } = useToast();
+  const [tab, setTab] = useState<'plans' | 'billers'>('plans');
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [billers, setBillers] = useState<Biller[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState('');
+  const [serviceFilter, setServiceFilter] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [planModal, setPlanModal] = useState<Plan | 'new' | null>(null);
+  const [billerModal, setBillerModal] = useState<Biller | 'new' | null>(null);
+  const [planForm, setPlanForm] = useState({ service: 'DATA', network: 'MTN', code: '', name: '', size: '', validity: '', price: '', costPrice: '', providerCode: '' });
+  const [billerForm, setBillerForm] = useState({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api<{ plans: Plan[]; billers: Biller[] }>('/api/admin/catalog');
+      setPlans(data.plans);
+      setBillers(data.billers);
+    } catch (err) {
+      toast({ title: 'Could not load catalog', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const filteredPlans = useMemo(
+    () => plans.filter((plan) => {
+      if (serviceFilter && plan.service !== serviceFilter) return false;
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return plan.name.toLowerCase().includes(q) || plan.code.toLowerCase().includes(q) || plan.network.toLowerCase().includes(q);
+    }),
+    [plans, query, serviceFilter],
+  );
+
+  const filteredBillers = useMemo(
+    () => billers.filter((biller) => {
+      if (serviceFilter && biller.service !== serviceFilter) return false;
+      if (!query.trim()) return true;
+      const q = query.toLowerCase();
+      return biller.name.toLowerCase().includes(q) || biller.code.toLowerCase().includes(q);
+    }),
+    [billers, query, serviceFilter],
+  );
+
+  function openPlan(plan: Plan | 'new') {
+    setError(null);
+    setPlanModal(plan);
+    if (plan === 'new') {
+      setPlanForm({ service: 'DATA', network: 'MTN', code: '', name: '', size: '', validity: '30 days', price: '', costPrice: '', providerCode: '' });
+    } else {
+      setPlanForm({
+        service: plan.service,
+        network: plan.network,
+        code: plan.code,
+        name: plan.name,
+        size: plan.size ?? '',
+        validity: plan.validity ?? '',
+        price: (plan.price / 100).toFixed(2),
+        costPrice: ((plan.costPrice ?? 0) / 100).toFixed(2),
+        providerCode: plan.providerCodesJson && Object.values(plan.providerCodesJson)[0] ? Object.values(plan.providerCodesJson)[0] : '',
+      });
+    }
+  }
+
+  async function savePlan() {
+    if (planModal === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = {
+        service: planForm.service,
+        network: planForm.network,
+        code: planForm.code,
+        name: planForm.name,
+        size: planForm.size || undefined,
+        validity: planForm.validity || undefined,
+        price: Math.round(Number(planForm.price || 0) * 100),
+        costPrice: Math.round(Number(planForm.costPrice || 0) * 100),
+        providerCodes: planForm.providerCode ? { primary: planForm.providerCode } : {},
+      };
+      if (planModal === 'new') {
+        await api('/api/admin/catalog', { method: 'POST', json: { resource: 'plan', data: payload } });
+      } else {
+        await api('/api/admin/catalog', { method: 'PATCH', json: { resource: 'plan', id: planModal.id, data: payload } });
+      }
+      toast({ title: 'Plan saved', tone: 'success' });
+      setPlanModal(null);
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not save plan');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePlan(plan: Plan) {
+    await api('/api/admin/catalog', { method: 'PATCH', json: { resource: 'plan', id: plan.id, data: { isActive: !plan.isActive } } }).catch(() => undefined);
+    setPlans((current) => current.map((row) => (row.id === plan.id ? { ...row, isActive: !row.isActive } : row)));
+  }
+
+  async function archivePlan(plan: Plan) {
+    if (!confirm(`Archive ${plan.name}?`)) return;
+    await api(`/api/admin/catalog?resource=plan&id=${plan.id}`, { method: 'DELETE' });
+    toast({ title: 'Plan archived', tone: 'success' });
+    void load();
+  }
+
+  function openBiller(biller: Biller | 'new') {
+    setError(null);
+    setBillerModal(biller);
+    if (biller === 'new') {
+      setBillerForm({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+    } else {
+      setBillerForm({
+        service: biller.service,
+        code: biller.code,
+        name: biller.name,
+        shortName: biller.shortName ?? '',
+        meterTypes: (biller.meterTypesJson ?? []).join(','),
+        providerCode: biller.providerCodesJson && Object.values(biller.providerCodesJson)[0] ? Object.values(biller.providerCodesJson)[0] : '',
+      });
+    }
+  }
+
+  async function saveBiller() {
+    if (billerModal === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payload = {
+        service: billerForm.service,
+        code: billerForm.code,
+        name: billerForm.name,
+        shortName: billerForm.shortName || undefined,
+        meterTypes: billerForm.meterTypes.split(',').map((v) => v.trim().toUpperCase()).filter(Boolean),
+        providerCodes: billerForm.providerCode ? { primary: billerForm.providerCode } : {},
+      };
+      if (billerModal === 'new') {
+        await api('/api/admin/catalog', { method: 'POST', json: { resource: 'biller', data: payload } });
+      } else {
+        await api('/api/admin/catalog', { method: 'PATCH', json: { resource: 'biller', id: billerModal.id, data: payload } });
+      }
+      toast({ title: 'Biller saved', tone: 'success' });
+      setBillerModal(null);
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not save biller');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1.5">
+          {(['plans', 'billers'] as const).map((value) => (
+            <button key={value} type="button" onClick={() => { setTab(value); setServiceFilter(''); }} className={cn('rounded-full px-3 py-1.5 text-[11.5px] font-semibold', tab === value ? 'bg-ink-900 text-white' : 'bg-white text-ink-600')}>
+              {value === 'plans' ? 'Plans & bundles' : 'Billers'}
+            </button>
+          ))}
+        </div>
+        <Button size="sm" onClick={() => (tab === 'plans' ? openPlan('new') : openBiller('new'))}>
+          <Plus className="h-3.5 w-3.5" /> Add {tab === 'plans' ? 'plan' : 'biller'}
+        </Button>
+      </div>
+
+      <div className="card mb-4 p-3">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} className="input pl-9" placeholder="Search name, code or network…" />
+          </div>
+          <select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)} className="input sm:w-[170px]">
+            <option value="">All services</option>
+            {[...new Set((tab === 'plans' ? plans : billers).map((row) => row.service))].map((service) => (
+              <option key={service} value={service}>{service.replace('_', ' ')}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}</div>
+      ) : tab === 'plans' ? (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Plan</th><th>Network</th><th>Price</th><th>Cost</th><th>Margin</th><th>Active</th><th /></tr></thead>
+              <tbody>
+                {filteredPlans.map((plan) => (
+                  <tr key={plan.id}>
+                    <td>
+                      <p className="font-semibold text-ink-900">{plan.name}</p>
+                      <p className="text-[10px] text-ink-400">{plan.code} · {plan.validity ?? '—'}</p>
+                    </td>
+                    <td className="text-[11.5px]">{plan.network}</td>
+                    <td className="whitespace-nowrap font-semibold">{formatNairaClient(plan.price)}</td>
+                    <td className="whitespace-nowrap text-[11.5px] text-ink-500">{formatNairaClient(plan.costPrice ?? 0)}</td>
+                    <td className={cn('text-[11.5px] font-semibold', plan.price - (plan.costPrice ?? 0) > 0 ? 'text-emerald-600' : 'text-rose-600')}>
+                      {formatNairaClient(plan.price - (plan.costPrice ?? 0))}
+                    </td>
+                    <td>
+                      <button type="button" onClick={() => togglePlan(plan)} className={cn('badge !text-[9px]', plan.isActive ? 'badge-success' : 'badge-neutral')}>{plan.isActive ? 'active' : 'off'}</button>
+                    </td>
+                    <td>
+                      <div className="flex justify-end gap-1">
+                        <button type="button" onClick={() => openPlan(plan)} className="grid h-7 w-7 place-items-center rounded-lg text-ink-500 hover:bg-ink-100" title="Edit"><Pencil className="h-3.5 w-3.5" /></button>
+                        <button type="button" onClick={() => archivePlan(plan)} className="grid h-7 w-7 place-items-center rounded-lg text-rose-500 hover:bg-rose-50" title="Archive"><Archive className="h-3.5 w-3.5" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {filteredPlans.length === 0 ? <tr><td colSpan={7} className="py-8 text-center text-[12px] text-ink-500">No plans match your filter.</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {filteredBillers.map((biller) => (
+            <div key={biller.id} className="card p-4">
+              <div className="flex items-start justify-between">
+                <span className={cn('grid h-9 w-9 place-items-center rounded-xl', biller.service === 'ELECTRICITY' ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600')}>
+                  {biller.service === 'ELECTRICITY' ? <Zap className="h-4 w-4" /> : <Tv className="h-4 w-4" />}
+                </span>
+                <span className={cn('badge !text-[9px]', biller.isActive ? 'badge-success' : 'badge-neutral')}>{biller.isActive ? 'active' : 'off'}</span>
+              </div>
+              <p className="mt-2 font-display text-[13.5px] font-bold text-ink-900">{biller.name}</p>
+              <p className="text-[10.5px] text-ink-400">{biller.code} · {biller.service.replace('_', ' ')}</p>
+              <p className="mt-1 text-[10.5px] text-ink-500">{(biller.meterTypesJson ?? []).join(' · ') || 'No meter types'}</p>
+              <div className="mt-3 flex gap-1.5">
+                <Button size="sm" variant="outline" onClick={() => openBiller(biller)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>
+                <Button size="sm" variant="ghost" onClick={async () => { await api('/api/admin/catalog', { method: 'PATCH', json: { resource: 'biller', id: biller.id, data: { isActive: !biller.isActive } } }); void load(); }}>
+                  {biller.isActive ? 'Disable' : 'Enable'}
+                </Button>
+              </div>
+            </div>
+          ))}
+          {filteredBillers.length === 0 ? <p className="col-span-full py-8 text-center text-[12px] text-ink-500">No billers match your filter.</p> : null}
+        </div>
+      )}
+
+      <Modal
+        open={planModal !== null}
+        onClose={() => setPlanModal(null)}
+        title={planModal === 'new' ? 'Add plan' : 'Edit plan'}
+        description="Prices are in naira — provider costs determine your margin."
+        footer={<><Button variant="outline" onClick={() => setPlanModal(null)} disabled={busy}>Cancel</Button><Button onClick={savePlan} loading={busy}>Save plan</Button></>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Service" htmlFor="pl-service">
+            <Select id="pl-service" value={planForm.service} onChange={(e) => setPlanForm({ ...planForm, service: e.target.value })}>
+              <option value="DATA">Data</option>
+              <option value="AIRTIME">Airtime</option>
+              <option value="CABLE">Cable TV</option>
+            </Select>
+          </Field>
+          <Field label={planForm.service === 'CABLE' ? 'Provider code' : 'Network'} htmlFor="pl-network">
+            {planForm.service === 'CABLE' ? (
+              <Input id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value.toUpperCase() })} placeholder="DSTV" />
+            ) : (
+              <Select id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value })}>
+                {NETWORKS.map((network) => <option key={network} value={network}>{NETWORK_META[network].label}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field label="Plan code" htmlFor="pl-code"><Input id="pl-code" value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value.toUpperCase() })} placeholder="MTN-1GB-30D" /></Field>
+          <Field label="Display name" htmlFor="pl-name"><Input id="pl-name" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="1GB · 30 days" /></Field>
+          <Field label="Size" htmlFor="pl-size"><Input id="pl-size" value={planForm.size} onChange={(e) => setPlanForm({ ...planForm, size: e.target.value })} placeholder="1GB" /></Field>
+          <Field label="Validity" htmlFor="pl-validity"><Input id="pl-validity" value={planForm.validity} onChange={(e) => setPlanForm({ ...planForm, validity: e.target.value })} placeholder="30 days" /></Field>
+          <Field label="Selling price (₦)" htmlFor="pl-price"><Input id="pl-price" inputMode="decimal" value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} /></Field>
+          <Field label="Provider cost (₦)" htmlFor="pl-cost"><Input id="pl-cost" inputMode="decimal" value={planForm.costPrice} onChange={(e) => setPlanForm({ ...planForm, costPrice: e.target.value })} /></Field>
+          <Field label="Provider plan ID" htmlFor="pl-pcode" hint="Optional — used when calling the provider" className="sm:col-span-2">
+            <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} />
+          </Field>
+        </div>
+        {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
+      </Modal>
+
+      <Modal
+        open={billerModal !== null}
+        onClose={() => setBillerModal(null)}
+        title={billerModal === 'new' ? 'Add biller' : 'Edit biller'}
+        footer={<><Button variant="outline" onClick={() => setBillerModal(null)} disabled={busy}>Cancel</Button><Button onClick={saveBiller} loading={busy}>Save biller</Button></>}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Service" htmlFor="b-service">
+            <Select id="b-service" value={billerForm.service} onChange={(e) => setBillerForm({ ...billerForm, service: e.target.value })}>
+              <option value="ELECTRICITY">Electricity</option>
+              <option value="CABLE">Cable TV</option>
+            </Select>
+          </Field>
+          <Field label="Code" htmlFor="b-code"><Input id="b-code" value={billerForm.code} onChange={(e) => setBillerForm({ ...billerForm, code: e.target.value.toUpperCase() })} placeholder="IKEDC" /></Field>
+          <Field label="Name" htmlFor="b-name"><Input id="b-name" value={billerForm.name} onChange={(e) => setBillerForm({ ...billerForm, name: e.target.value })} /></Field>
+          <Field label="Short name" htmlFor="b-short"><Input id="b-short" value={billerForm.shortName} onChange={(e) => setBillerForm({ ...billerForm, shortName: e.target.value })} /></Field>
+          <Field label="Meter types" htmlFor="b-meter" hint="Comma separated"><Input id="b-meter" value={billerForm.meterTypes} onChange={(e) => setBillerForm({ ...billerForm, meterTypes: e.target.value })} /></Field>
+          <Field label="Provider biller ID" htmlFor="b-pcode"><Input id="b-pcode" value={billerForm.providerCode} onChange={(e) => setBillerForm({ ...billerForm, providerCode: e.target.value })} /></Field>
+        </div>
+        {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
+      </Modal>
+    </div>
+  );
+}
