@@ -24,6 +24,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Sandbox preview hosts (*.e2b.app), local subdomain tenants and localhost
+  // must be allowed to load dev assets/HMR from the dev server.
+  allowedDevOrigins: ['*.e2b.app', '*.localhost', 'localhost', '127.0.0.1'],
   serverExternalPackages: ['nodemailer', 'web-push'],
   outputFileTracingIncludes: {
     '/api/**': ['./drizzle/**/*.sql'],
