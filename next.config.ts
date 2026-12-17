@@ -14,7 +14,7 @@ const securityHeaders = [
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
       "connect-src 'self' https: wss:",
-      "frame-ancestors 'self' https:",
+      "frame-ancestors *",
       "base-uri 'self'",
       "form-action 'self'",
     ].join('; '),
