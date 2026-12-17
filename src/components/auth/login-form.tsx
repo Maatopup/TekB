@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Eye, EyeOff, LogIn, Mail, LockKeyhole } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
@@ -9,7 +8,6 @@ import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
 
 export function LoginForm({ next }: { next?: string }) {
-  const router = useRouter();
   const { toast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -29,8 +27,9 @@ export function LoginForm({ next }: { next?: string }) {
       toast({ title: 'Welcome back', tone: 'success' });
       const isAdmin = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(result.user.role);
       const destination = next || (isAdmin ? '/admin' : '/dashboard');
-      router.push(destination);
-      router.refresh();
+      // A full navigation guarantees the freshly issued session cookie is
+      // sent with the dashboard request, including in an embedded preview.
+      window.location.assign(destination);
     } catch (err) {
       const message = err instanceof ApiClientError ? err.message : 'Unable to sign in right now';
       setError(message);

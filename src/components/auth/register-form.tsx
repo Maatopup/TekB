@@ -1,14 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Gift, Mail, Phone, User, UserPlus, LockKeyhole } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
 
 export function RegisterForm({ referral, next }: { referral?: string; next?: string }) {
-  const router = useRouter();
   const { toast } = useToast();
   const [form, setForm] = useState({
     firstName: '',
@@ -40,8 +38,8 @@ export function RegisterForm({ referral, next }: { referral?: string; next?: str
         json: { ...form, acceptTerms: true },
       });
       toast({ title: 'Account created 🎉', description: 'Fund your wallet to start buying.', tone: 'success' });
-      router.push(next || '/dashboard');
-      router.refresh();
+      // Full navigation so the new session cookie is applied immediately.
+      window.location.assign(next || '/dashboard');
     } catch (err) {
       const message = err instanceof ApiClientError ? err.message : 'Unable to create your account';
       setError(message);

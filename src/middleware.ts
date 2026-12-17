@@ -36,10 +36,11 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.redirect(rewrite);
     response.cookies.set(TENANT_COOKIE, slug, {
       httpOnly: false,
-      sameSite: 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30,
       secure: process.env.NODE_ENV === 'production',
+      partitioned: process.env.NODE_ENV === 'production',
     });
     return response;
   }
@@ -51,10 +52,11 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.redirect(clean);
     response.cookies.set(TENANT_COOKIE, querySlug, {
       httpOnly: false,
-      sameSite: 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30,
       secure: process.env.NODE_ENV === 'production',
+      partitioned: process.env.NODE_ENV === 'production',
     });
     return response;
   }

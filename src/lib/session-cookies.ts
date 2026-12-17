@@ -5,12 +5,14 @@ import { env } from './env';
 export async function setSessionCookies(input: { token: string; expiresAt: Date; csrfToken: string }) {
   const store = await cookies();
   store.set({ ...sessionCookieOptions(input.expiresAt), value: input.token });
+  const crossSite = env.isProd || process.env.COOKIE_SECURE === 'true';
   store.set({
     name: CSRF_COOKIE,
     value: input.csrfToken,
     httpOnly: false,
-    sameSite: 'lax',
-    secure: env.isProd || process.env.COOKIE_SECURE === 'true',
+    sameSite: crossSite ? 'none' : 'lax',
+    secure: crossSite,
+    partitioned: crossSite,
     path: '/',
     expires: input.expiresAt,
   });

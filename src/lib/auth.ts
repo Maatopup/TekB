@@ -94,11 +94,16 @@ export async function createSession(input: {
 }
 
 export function sessionCookieOptions(expiresAt: Date) {
+  // The app is also embedded in the workspace preview iframe, which is a
+  // third-party context for *.e2b.app. SameSite=Lax cookies are withheld
+  // there, so production uses SameSite=None; Secure (HTTPS only).
+  const crossSite = env.isProd || process.env.COOKIE_SECURE === 'true';
   return {
     name: SESSION_COOKIE,
     httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: env.isProd || process.env.COOKIE_SECURE === 'true',
+    sameSite: crossSite ? ('none' as const) : ('lax' as const),
+    secure: crossSite,
+    partitioned: crossSite,
     path: '/',
     expires: expiresAt,
   };
