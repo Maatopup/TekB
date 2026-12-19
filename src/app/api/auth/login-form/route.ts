@@ -57,7 +57,11 @@ export async function POST(request: Request) {
   const origin = request.headers.get('origin');
   if (origin) {
     try {
-      if (new URL(origin).host !== (request.headers.get('host') ?? '')) {
+      const allowed = new Set([
+        (request.headers.get('host') ?? '').toLowerCase(),
+        (request.headers.get('x-forwarded-host') ?? '').split(',')[0].trim().toLowerCase(),
+      ]);
+      if (!allowed.has(new URL(origin).host.toLowerCase())) {
         return back(request, 'Request blocked. Refresh and try again.', next);
       }
     } catch {
