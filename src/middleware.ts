@@ -87,12 +87,7 @@ export function middleware(request: NextRequest) {
     headers.set('cookie', cookies.join('; '));
   }
 
-  const response = NextResponse.next({ request: { headers } });
-  if (host.endsWith('.e2b.app') && (request.headers.get('accept') ?? '').includes('text/html')) {
-    // Guarantee preview HTML is never paired with a stale asset bundle.
-    response.headers.set('Clear-Site-Data', '"cache"');
-  }
-  return response;
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

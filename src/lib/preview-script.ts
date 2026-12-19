@@ -5,28 +5,15 @@
  */
 export const PREVIEW_FETCH_PATCH = `(function(){
   try {
-    if (!location.hostname.endsWith('.e2b.app')) return;
+    var handoff = null;
+    try { handoff = new URLSearchParams(location.search).get('__preview'); } catch (e) {}
+    if (!location.hostname.endsWith('.e2b.app') && !handoff) return;
     // The server hands the session back in the URL after a cookie-free login.
-    try {
-      var handoff = new URLSearchParams(location.search).get('__preview');
-      if (handoff) {
-        try { localStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
-        try { sessionStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
-      }
-    } catch (e) {}
-    // Drop any stale service worker / cached shell from an earlier deploy.
-    try {
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.getRegistrations().then(function(registrations){
-          registrations.forEach(function(registration){ registration.unregister(); });
-        }).catch(function(){});
-      }
-      if (window.caches && caches.keys) {
-        caches.keys().then(function(keys){
-          keys.forEach(function(key){ caches.delete(key); });
-        }).catch(function(){});
-      }
-    } catch (e) {}
+    if (handoff) {
+      try { localStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
+      try { sessionStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
+      try { window.name = 'tekb-preview:' + handoff; } catch (e) {}
+    }
     var originalFetch = window.fetch.bind(window);
     window.__tekbPreviewPatched = true;
     window.fetch = function(input, init){

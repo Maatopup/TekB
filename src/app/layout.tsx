@@ -4,7 +4,6 @@ import '@fontsource-variable/manrope';
 import './globals.css';
 import { ToastProvider } from '@/components/toast';
 import { PwaRegister } from '@/components/pwa-register';
-import { PreviewSession } from '@/components/preview-session';
 import { PREVIEW_FETCH_PATCH } from '@/lib/preview-script';
 import { resolveTenant } from '@/lib/tenant';
 
@@ -79,7 +78,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body style={style}>
         <ToastProvider>
           <PwaRegister />
-          <PreviewSession />
           {children}
         </ToastProvider>
       </body>
