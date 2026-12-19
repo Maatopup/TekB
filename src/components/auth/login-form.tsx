@@ -24,6 +24,17 @@ export function LoginForm({ next }: { next?: string }) {
         method: 'POST',
         json: { email, password },
       });
+      // Confirm the browser actually retained the session cookie before
+      // navigating; otherwise an iframe with blocked third-party cookies
+      // would silently bounce back to this page.
+      const session = await api<{ authenticated: boolean }>('/api/auth/session');
+      if (!session.authenticated) {
+        setError(
+          'Signed in, but this embedded preview is blocking cookies. Open the app in a new browser tab and sign in there.',
+        );
+        toast({ title: 'Preview blocked cookies', description: 'Open the app in a new tab to continue.', tone: 'warning' });
+        return;
+      }
       toast({ title: 'Welcome back', tone: 'success' });
       const isAdmin = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(result.user.role);
       const destination = next || (isAdmin ? '/admin' : '/dashboard');

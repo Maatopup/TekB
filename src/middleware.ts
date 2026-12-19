@@ -61,6 +61,13 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
+  const pathname = request.nextUrl.pathname;
+  if (pathname === '/login' || pathname.startsWith('/dashboard') || pathname.startsWith('/admin')) {
+    console.log(
+      `[auth-trace] ${request.method} ${pathname} host=${request.headers.get('host') ?? '-'} session=${request.cookies.has('tekb_session')} tenant=${request.cookies.get('tekb-tenant')?.value ?? '-'}`,
+    );
+  }
+
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '';
   const slug =
     hostSlug(host, rootDomain) ??
