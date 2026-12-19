@@ -1,13 +1,9 @@
 'use client';
 
 import { useEffect } from 'react';
-import { PREVIEW_HEADER, cookiesAvailable, isPreviewHostname, readPreviewToken } from '@/lib/preview';
+import { PREVIEW_HEADER, cookiesAvailable, readPreviewToken, storePreviewToken } from '@/lib/preview';
 
 const REDIRECT_FLAG = 'tekb.preview.redirected';
-
-function isPreviewHost() {
-  return typeof window !== 'undefined' && isPreviewHostname(window.location.hostname);
-}
 
 /**
  * Embedded previews can block third-party cookies entirely, which would make
@@ -21,7 +17,10 @@ function isPreviewHost() {
  */
 export function PreviewSession() {
   useEffect(() => {
-    if (!isPreviewHost()) return;
+    // A server-side (no-JS) login redirects with `?__preview=<token>`; adopt it
+    // so client-side navigations keep authenticating without cookies.
+    const handoff = new URLSearchParams(window.location.search).get('__preview');
+    if (handoff) storePreviewToken(handoff);
 
     const token = readPreviewToken();
     if (!token) return;

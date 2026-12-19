@@ -6,6 +6,14 @@
 export const PREVIEW_FETCH_PATCH = `(function(){
   try {
     if (!location.hostname.endsWith('.e2b.app')) return;
+    // The server hands the session back in the URL after a cookie-free login.
+    try {
+      var handoff = new URLSearchParams(location.search).get('__preview');
+      if (handoff) {
+        try { localStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
+        try { sessionStorage.setItem('tekb.preview.session', handoff); } catch (e) {}
+      }
+    } catch (e) {}
     // Drop any stale service worker / cached shell from an earlier deploy.
     try {
       if ('serviceWorker' in navigator) {

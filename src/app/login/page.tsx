@@ -22,7 +22,7 @@ export default async function LoginPage({
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
   const headerStore = await headers();
   const host = (headerStore.get('x-forwarded-host') ?? headerStore.get('host') ?? '').split(',')[0].trim().toLowerCase();
-  const isPreview = process.env.PREVIEW_MODE === 'true' || host.split(':')[0].endsWith('.e2b.app');
+  const isPreview = process.env.PREVIEW_MODE !== 'false' || host.split(':')[0].endsWith('.e2b.app');
 
   return (
     <AuthShell

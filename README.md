@@ -249,6 +249,7 @@ See `.env.example`. Key values:
 | `WHATSAPP_*` | Platform fallback for WhatsApp Cloud API |
 | `PAYVESSEL_*` | Platform fallback base URL and webhook secret |
 | `RECONCILE_REFUND_MINUTES` | Age before an unconfirmed order is auto-refunded |
+| `PREVIEW_MODE` | `true` in embedded/sandbox previews: login hands the session back in the URL (`?__preview=…`) so blocked third-party cookies cannot break sign-in. Set `false` on public production domains. |
 
 Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **per tenant** in the admin UI; those are encrypted with `ENCRYPTION_KEY`.
 
@@ -262,6 +263,7 @@ Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **pe
 - Add wildcard DNS (`*.your-domain.com`) for subdomain tenants and CNAMEs for custom domains.
 - Back up `data/tekb.db` (WAL checkpoint) regularly; keep `ENCRYPTION_KEY` in a secret manager.
 - Set `COOKIE_SECURE=true` and `APP_URL` to the HTTPS origin in production.
+- Set `PREVIEW_MODE=false` in production; the embedded preview defaults it to `true` because iframe cookie partitioning blocks `SameSite=None` cookies.
 - Review the security checklist before going live: rotate demo passwords, remove `ALLOW_INSECURE_DEV_SECRETS`, configure SMTP/SMS/push, add live provider credentials, set PayVessel webhook secret, enable rate limiting at the edge, and test refunds with sandbox suffixes.
 
 ---
