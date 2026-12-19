@@ -1,0 +1,51 @@
+/** Embedded preview hosts (Arena workspace iframes) can block third-party cookies. */
+export const PREVIEW_TOKEN_KEY = 'tekb.preview.session';
+export const PREVIEW_HEADER = 'x-tekb-preview-session';
+
+export function isPreviewHostname(hostname: string): boolean {
+  return hostname.endsWith('.e2b.app');
+}
+
+export function readPreviewToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(PREVIEW_TOKEN_KEY);
+    if (stored) return stored;
+  } catch {
+    /* storage can be blocked in third-party embeds */
+  }
+  try {
+    return window.sessionStorage.getItem(PREVIEW_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function storePreviewToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PREVIEW_TOKEN_KEY, token);
+    return;
+  } catch {
+    /* fall through */
+  }
+  try {
+    window.sessionStorage.setItem(PREVIEW_TOKEN_KEY, token);
+  } catch {
+    /* the URL token still authenticates the first render */
+  }
+}
+
+export function clearPreviewToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(PREVIEW_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+  try {
+    window.sessionStorage.removeItem(PREVIEW_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}

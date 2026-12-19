@@ -61,13 +61,6 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  const pathname = request.nextUrl.pathname;
-  if (pathname === '/login' || pathname.startsWith('/dashboard') || pathname.startsWith('/admin')) {
-    console.log(
-      `[auth-trace] ${request.method} ${pathname} host=${request.headers.get('host') ?? '-'} session=${request.cookies.has('tekb_session')} tenant=${request.cookies.get('tekb-tenant')?.value ?? '-'}`,
-    );
-  }
-
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '';
   const slug =
     hostSlug(host, rootDomain) ??
@@ -76,6 +69,21 @@ export function middleware(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   if (slug && SLUG_PATTERN.test(slug)) headers.set('x-tenant-slug', slug);
+
+  // Embedded-preview fallback when the browser blocks third-party cookies.
+  // The token still has to pass JWT + session-database validation downstream,
+  // and this path is only honoured on *.e2b.app hosts.
+  const previewHost = (host.split(':')[0] ?? '').toLowerCase().endsWith('.e2b.app');
+  const previewToken =
+    request.headers.get('x-tekb-preview-session') ??
+    request.nextUrl.searchParams.get('__preview');
+  if (previewHost && previewToken && previewToken.length < 4096 && !request.cookies.has('tekb_session')) {
+    const existing = headers.get('cookie');
+    headers.set(
+      'cookie',
+      `${existing ? `${existing}; ` : ''}tekb_session=${previewToken}`,
+    );
+  }
 
   return NextResponse.next({ request: { headers } });
 }

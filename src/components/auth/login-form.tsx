@@ -6,6 +6,7 @@ import { Eye, EyeOff, LogIn, Mail, LockKeyhole } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
+import { storePreviewToken } from '@/lib/preview';
 
 export function LoginForm({ next }: { next?: string }) {
   const { toast } = useToast();
@@ -20,24 +21,35 @@ export function LoginForm({ next }: { next?: string }) {
     setLoading(true);
     setError(null);
     try {
-      const result = await api<{ user: { role: string } }>('/api/auth/login', {
+      const result = await api<{ user: { role: string }; previewToken?: string }>('/api/auth/login', {
         method: 'POST',
         json: { email, password },
       });
       // Confirm the browser actually retained the session cookie before
       // navigating; otherwise an iframe with blocked third-party cookies
       // would silently bounce back to this page.
-      const session = await api<{ authenticated: boolean }>('/api/auth/session');
-      if (!session.authenticated) {
-        setError(
-          'Signed in, but this embedded preview is blocking cookies. Open the app in a new browser tab and sign in there.',
-        );
-        toast({ title: 'Preview blocked cookies', description: 'Open the app in a new tab to continue.', tone: 'warning' });
-        return;
+      if (result.previewToken) {
+        storePreviewToken(result.previewToken);
       }
-      toast({ title: 'Welcome back', tone: 'success' });
+      const session = await api<{ authenticated: boolean }>('/api/auth/session');
       const isAdmin = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(result.user.role);
       const destination = next || (isAdmin ? '/admin' : '/dashboard');
+
+      if (!session.authenticated) {
+        // Embedded previews can block cookies. Fall back to the signed session
+        // token in the URL; middleware converts it for server rendering and
+        // the client bridge keeps forwarding it on subsequent requests.
+        if (result.previewToken) {
+          const fallback = new URL(destination, window.location.origin);
+          fallback.searchParams.set('__preview', result.previewToken);
+          window.location.assign(fallback.toString());
+          return;
+        }
+        setError('Signed in, but this browser is blocking session cookies. Allow cookies and try again.');
+        return;
+      }
+
+      toast({ title: 'Welcome back', tone: 'success' });
       // A full navigation guarantees the freshly issued session cookie is
       // sent with the dashboard request, including in an embedded preview.
       window.location.assign(destination);

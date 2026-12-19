@@ -64,5 +64,12 @@ export const POST = withApi(async (request) => {
     userAgent: userAgent(request),
   });
 
-  return ok({ user: publicUser({ ...user, lastLoginAt: new Date() }), csrfToken: session.csrfToken });
+  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
+  const previewToken = host.endsWith('.e2b.app') ? session.token : undefined;
+
+  return ok({
+    user: publicUser({ ...user, lastLoginAt: new Date() }),
+    csrfToken: session.csrfToken,
+    previewToken,
+  });
 });

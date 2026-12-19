@@ -68,5 +68,8 @@ export const POST = withApi(async (request) => {
     }
   });
 
-  return ok({ user: publicUser(user), csrfToken: session.csrfToken }, { status: 201 });
+  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
+  const previewToken = host.endsWith('.e2b.app') ? session.token : undefined;
+
+  return ok({ user: publicUser(user), csrfToken: session.csrfToken, previewToken }, { status: 201 });
 });

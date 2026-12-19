@@ -133,8 +133,11 @@ export function DashboardShell({
 
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
-    router.push('/login');
-    router.refresh();
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('tekb.preview.session');
+      window.sessionStorage.removeItem('tekb.preview.session');
+    }
+    window.location.assign('/login');
   }
 
   const NavContent = (

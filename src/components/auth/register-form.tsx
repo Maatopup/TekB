@@ -5,6 +5,7 @@ import { Eye, EyeOff, Gift, Mail, Phone, User, UserPlus, LockKeyhole } from 'luc
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
+import { storePreviewToken } from '@/lib/preview';
 
 export function RegisterForm({ referral, next }: { referral?: string; next?: string }) {
   const { toast } = useToast();
@@ -33,10 +34,11 @@ export function RegisterForm({ referral, next }: { referral?: string; next?: str
     }
     setLoading(true);
     try {
-      await api('/api/auth/register', {
+      const result = await api<{ previewToken?: string }>('/api/auth/register', {
         method: 'POST',
         json: { ...form, acceptTerms: true },
       });
+      if (result.previewToken) storePreviewToken(result.previewToken);
       toast({ title: 'Account created 🎉', description: 'Fund your wallet to start buying.', tone: 'success' });
       // Full navigation so the new session cookie is applied immediately.
       window.location.assign(next || '/dashboard');
