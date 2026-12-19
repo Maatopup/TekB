@@ -5,7 +5,7 @@ import { Eye, EyeOff, Gift, Mail, Phone, User, UserPlus, LockKeyhole } from 'luc
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
-import { storePreviewToken } from '@/lib/preview';
+import { cookiesAvailable, storePreviewToken } from '@/lib/preview';
 
 export function RegisterForm({ referral, next }: { referral?: string; next?: string }) {
   const { toast } = useToast();
@@ -40,8 +40,15 @@ export function RegisterForm({ referral, next }: { referral?: string; next?: str
       });
       if (result.previewToken) storePreviewToken(result.previewToken);
       toast({ title: 'Account created 🎉', description: 'Fund your wallet to start buying.', tone: 'success' });
+      const destination = next || '/dashboard';
+      if (!cookiesAvailable() && result.previewToken) {
+        const fallback = new URL(destination, window.location.origin);
+        fallback.searchParams.set('__preview', result.previewToken);
+        window.location.assign(fallback.toString());
+        return;
+      }
       // Full navigation so the new session cookie is applied immediately.
-      window.location.assign(next || '/dashboard');
+      window.location.assign(destination);
     } catch (err) {
       const message = err instanceof ApiClientError ? err.message : 'Unable to create your account';
       setError(message);

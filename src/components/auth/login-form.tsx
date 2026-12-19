@@ -6,7 +6,7 @@ import { Eye, EyeOff, LogIn, Mail, LockKeyhole } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input } from '@/components/ui';
 import { useToast } from '@/components/toast';
-import { storePreviewToken } from '@/lib/preview';
+import { cookiesAvailable, storePreviewToken } from '@/lib/preview';
 
 export function LoginForm({ next }: { next?: string }) {
   const { toast } = useToast();
@@ -31,14 +31,13 @@ export function LoginForm({ next }: { next?: string }) {
       if (result.previewToken) {
         storePreviewToken(result.previewToken);
       }
-      const session = await api<{ authenticated: boolean }>('/api/auth/session');
       const isAdmin = ['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(result.user.role);
       const destination = next || (isAdmin ? '/admin' : '/dashboard');
 
-      if (!session.authenticated) {
-        // Embedded previews can block cookies. Fall back to the signed session
-        // token in the URL; middleware converts it for server rendering and
-        // the client bridge keeps forwarding it on subsequent requests.
+      // Check the cookie itself rather than an API response: the preview
+      // token is also sent as a header on fetches, which would make the
+      // session endpoint look healthy even when document cookies are blocked.
+      if (!cookiesAvailable()) {
         if (result.previewToken) {
           const fallback = new URL(destination, window.location.origin);
           fallback.searchParams.set('__preview', result.previewToken);

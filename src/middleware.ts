@@ -77,12 +77,15 @@ export function middleware(request: NextRequest) {
   const previewToken =
     request.headers.get('x-tekb-preview-session') ??
     request.nextUrl.searchParams.get('__preview');
-  if (previewHost && previewToken && previewToken.length < 4096 && !request.cookies.has('tekb_session')) {
-    const existing = headers.get('cookie');
-    headers.set(
-      'cookie',
-      `${existing ? `${existing}; ` : ''}tekb_session=${previewToken}`,
-    );
+  if (previewHost && previewToken && previewToken.length < 4096) {
+    // Replace any stale session cookie with the preview token. The token is
+    // still validated (JWT signature + session row) by getAuth downstream.
+    const cookies = (headers.get('cookie') ?? '')
+      .split(';')
+      .map((part) => part.trim())
+      .filter((part) => part && !part.startsWith('tekb_session='));
+    cookies.push(`tekb_session=${previewToken}`);
+    headers.set('cookie', cookies.join('; '));
   }
 
   return NextResponse.next({ request: { headers } });

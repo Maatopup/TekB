@@ -49,3 +49,9 @@ export function clearPreviewToken(): void {
     /* ignore */
   }
 }
+
+/** True when the browser kept the non-HttpOnly CSRF cookie for this origin. */
+export function cookiesAvailable(): boolean {
+  if (typeof document === 'undefined') return true;
+  return document.cookie.split(';').some((part) => part.trim().startsWith('tekb_csrf='));
+}

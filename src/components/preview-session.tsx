@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { PREVIEW_HEADER, isPreviewHostname, readPreviewToken } from '@/lib/preview';
+import { PREVIEW_HEADER, cookiesAvailable, isPreviewHostname, readPreviewToken } from '@/lib/preview';
 
 const REDIRECT_FLAG = 'tekb.preview.redirected';
 
@@ -51,7 +51,7 @@ export function PreviewSession() {
       };
     }
 
-    const cookiesBlocked = !document.cookie.split(';').some((part) => part.trim().startsWith('tekb_csrf='));
+    const cookiesBlocked = !cookiesAvailable();
     const url = new URL(window.location.href);
     if (cookiesBlocked && !url.searchParams.has('__preview') && !window.location.pathname.startsWith('/login')) {
       if (window.sessionStorage.getItem(REDIRECT_FLAG) === '1') return;

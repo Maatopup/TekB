@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { api } from '@/lib/client';
+import { cookiesAvailable, storePreviewToken } from '@/lib/preview';
 
 /**
  * Quietly extends a live session so active users are never interrupted.
@@ -9,6 +10,9 @@ import { api } from '@/lib/client';
  */
 export function SessionKeeper() {
   useEffect(() => {
+    // With blocked cookies the preview relies on a fixed signed token; let it
+    // run to its 30-day expiry instead of rotating a token we cannot persist.
+    if (!cookiesAvailable()) return;
     let last = 0;
     try {
       last = Number(localStorage.getItem('tekb:session-refreshed') ?? 0);
@@ -19,7 +23,8 @@ export function SessionKeeper() {
     const refresh = async (force = false) => {
       if (!force && Date.now() - last < 12 * 3600_000) return;
       try {
-        await api('/api/auth/refresh', { method: 'POST' });
+        const result = await api<{ previewToken?: string }>('/api/auth/refresh', { method: 'POST' });
+        if (result.previewToken) storePreviewToken(result.previewToken);
         last = Date.now();
         localStorage.setItem('tekb:session-refreshed', String(last));
       } catch {
