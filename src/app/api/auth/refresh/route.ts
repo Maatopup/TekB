@@ -14,11 +14,10 @@ export const POST = withApi(async (request) => {
   if (!auth) return ok({ refreshed: false, authenticated: false });
   const session = await refreshSession(auth);
   await setSessionCookies(session);
-  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
   return ok({
     refreshed: true,
     authenticated: true,
     expiresAt: session.expiresAt,
-    previewToken: host.endsWith('.e2b.app') ? session.token : undefined,
+    previewToken: session.token,
   });
 });

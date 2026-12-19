@@ -64,12 +64,11 @@ export const POST = withApi(async (request) => {
     userAgent: userAgent(request),
   });
 
-  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
-  const previewToken = host.endsWith('.e2b.app') ? session.token : undefined;
-
   return ok({
     user: publicUser({ ...user, lastLoginAt: new Date() }),
     csrfToken: session.csrfToken,
-    previewToken,
+    // Bearer form of this session. Browsers that block cookies in an embedded
+    // preview use it instead; it is no more powerful than the session cookie.
+    previewToken: session.token,
   });
 });

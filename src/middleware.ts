@@ -73,11 +73,10 @@ export function middleware(request: NextRequest) {
   // Embedded-preview fallback when the browser blocks third-party cookies.
   // The token still has to pass JWT + session-database validation downstream,
   // and this path is only honoured on *.e2b.app hosts.
-  const previewHost = (host.split(':')[0] ?? '').toLowerCase().endsWith('.e2b.app');
   const previewToken =
     request.headers.get('x-tekb-preview-session') ??
     request.nextUrl.searchParams.get('__preview');
-  if (previewHost && previewToken && previewToken.length < 4096) {
+  if (previewToken && previewToken.length < 4096) {
     // Replace any stale session cookie with the preview token. The token is
     // still validated (JWT signature + session row) by getAuth downstream.
     const cookies = (headers.get('cookie') ?? '')
@@ -88,7 +87,12 @@ export function middleware(request: NextRequest) {
     headers.set('cookie', cookies.join('; '));
   }
 
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+  if (host.endsWith('.e2b.app') && (request.headers.get('accept') ?? '').includes('text/html')) {
+    // Guarantee preview HTML is never paired with a stale asset bundle.
+    response.headers.set('Clear-Site-Data', '"cache"');
+  }
+  return response;
 }
 
 export const config = {

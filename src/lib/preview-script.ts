@@ -6,11 +6,25 @@
 export const PREVIEW_FETCH_PATCH = `(function(){
   try {
     if (!location.hostname.endsWith('.e2b.app')) return;
+    // Drop any stale service worker / cached shell from an earlier deploy.
+    try {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations){
+          registrations.forEach(function(registration){ registration.unregister(); });
+        }).catch(function(){});
+      }
+      if (window.caches && caches.keys) {
+        caches.keys().then(function(keys){
+          keys.forEach(function(key){ caches.delete(key); });
+        }).catch(function(){});
+      }
+    } catch (e) {}
     var originalFetch = window.fetch.bind(window);
     window.__tekbPreviewPatched = true;
     window.fetch = function(input, init){
       var token = null;
       try { token = localStorage.getItem('tekb.preview.session') || sessionStorage.getItem('tekb.preview.session'); } catch (e) {}
+      if (!token && window.name && window.name.indexOf('tekb-preview:') === 0) token = window.name.slice(13);
       if (!token) return originalFetch(input, init);
       var url = null;
       try {

@@ -15,10 +15,12 @@ export function readPreviewToken(): string | null {
     /* storage can be blocked in third-party embeds */
   }
   try {
-    return window.sessionStorage.getItem(PREVIEW_TOKEN_KEY);
+    const stored = window.sessionStorage.getItem(PREVIEW_TOKEN_KEY);
+    if (stored) return stored;
   } catch {
-    return null;
+    /* fall through to window.name */
   }
+  return window.name.startsWith('tekb-preview:') ? window.name.slice('tekb-preview:'.length) : null;
 }
 
 export function storePreviewToken(token: string): void {
@@ -31,6 +33,12 @@ export function storePreviewToken(token: string): void {
   }
   try {
     window.sessionStorage.setItem(PREVIEW_TOKEN_KEY, token);
+    return;
+  } catch {
+    /* fall through to window.name */
+  }
+  try {
+    window.name = `tekb-preview:${token}`;
   } catch {
     /* the URL token still authenticates the first render */
   }
@@ -48,6 +56,7 @@ export function clearPreviewToken(): void {
   } catch {
     /* ignore */
   }
+  if (window.name.startsWith('tekb-preview:')) window.name = '';
 }
 
 /** True when the browser kept the non-HttpOnly CSRF cookie for this origin. */
