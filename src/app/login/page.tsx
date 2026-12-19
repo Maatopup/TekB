@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTenantOrThrow } from '@/lib/tenant';
 import { getAuth } from '@/lib/auth';
@@ -11,14 +12,17 @@ export const metadata = { title: 'Sign in' };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const tenant = await getTenantOrThrow();
   const auth = await getAuth();
   if (auth) redirect(['ADMIN', 'SUPER_ADMIN', 'STAFF'].includes(auth.user.role) ? '/admin' : '/dashboard');
 
-  const { next } = await searchParams;
-  const safeNext = next && next.startsWith('/') ? next : undefined;
+  const { next, error } = await searchParams;
+  const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : undefined;
+  const headerStore = await headers();
+  const host = (headerStore.get('x-forwarded-host') ?? headerStore.get('host') ?? '').split(',')[0].trim().toLowerCase();
+  const isPreview = host.split(':')[0].endsWith('.e2b.app');
 
   return (
     <AuthShell
@@ -34,7 +38,7 @@ export default async function LoginPage({
         </>
       }
     >
-      <LoginForm next={safeNext} />
+      <LoginForm next={safeNext} initialError={error} preview={isPreview} />
     </AuthShell>
   );
 }
