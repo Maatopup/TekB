@@ -51,7 +51,13 @@ export const POST = withApi(async (request) => {
       .from(plans)
       .where(and(eq(plans.tenantId, auth.tenant.id), eq(plans.service, data.service), eq(plans.code, data.code)))
       .limit(1);
-    if (existing) throw new ApiError(409, 'A plan with this code already exists', 'duplicate_code');
+    if (existing) {
+      throw new ApiError(
+        409,
+        `A plan with code ${data.code} already exists. Edit the existing plan instead.`,
+        'duplicate_code',
+      );
+    }
     const [created] = await withTransaction(async (tx) =>
       tx
         .insert(plans)
@@ -76,6 +82,44 @@ export const POST = withApi(async (request) => {
   }
 
   const data = body.data;
+  const [existingBiller] = await db
+    .select()
+    .from(billers)
+    .where(
+      and(
+        eq(billers.tenantId, auth.tenant.id),
+        eq(billers.service, data.service),
+        eq(billers.code, data.code),
+      ),
+    )
+    .limit(1);
+
+  // Electricity providers are frequently seeded before the tenant receives
+  // their provider dashboard IDs. Adding the same disco again should configure
+  // it, not fail on the unique index.
+  if (existingBiller) {
+    const mergedProviderCodes =
+      data.providerCodes && Object.values(data.providerCodes).some(Boolean)
+        ? { ...(existingBiller.providerCodesJson ?? {}), ...data.providerCodes }
+        : existingBiller.providerCodesJson;
+    const [updated] = await withTransaction(async (tx) =>
+      tx
+        .update(billers)
+        .set({
+          name: data.name,
+          shortName: data.shortName ?? existingBiller.shortName ?? data.code,
+          requiresValidation: data.requiresValidation ?? existingBiller.requiresValidation,
+          meterTypesJson: data.meterTypes ?? existingBiller.meterTypesJson,
+          providerCodesJson: mergedProviderCodes,
+          isActive: data.isActive ?? true,
+          updatedAt: new Date(),
+        })
+        .where(eq(billers.id, existingBiller.id))
+        .returning(),
+    );
+    return ok({ biller: updated, updated: true });
+  }
+
   const [created] = await withTransaction(async (tx) =>
     tx
       .insert(billers)
@@ -92,7 +136,7 @@ export const POST = withApi(async (request) => {
       })
       .returning(),
   );
-  return ok({ biller: created }, { status: 201 });
+  return ok({ biller: created, updated: false }, { status: 201 });
 });
 
 export const PATCH = withApi(async (request) => {

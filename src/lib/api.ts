@@ -42,6 +42,19 @@ export function withApi<C = unknown>(handler: Handler<C>): Handler<C> {
       if (error instanceof z.ZodError) {
         return fail(422, zodMessage(error), 'validation_error', error.issues);
       }
+      const sqliteMessage = [
+        (error as Error).message,
+        (error as { cause?: { message?: string } }).cause?.message,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      if (/UNIQUE constraint failed/i.test(sqliteMessage)) {
+        return fail(
+          409,
+          'This record already exists. Check the code and try again, or edit the existing record.',
+          'duplicate_record',
+        );
+      }
       console.error('[api]', request.method, new URL(request.url).pathname, error);
       return fail(500, 'Something went wrong. Please try again.', 'internal_error');
     }

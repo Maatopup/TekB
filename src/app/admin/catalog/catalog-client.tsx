@@ -155,7 +155,7 @@ export function CatalogClient() {
       if (planForm.service === 'ELECTRICITY') {
         // Electricity is provider-based, not plan-based. Saving from here keeps
         // the workflow in one place and registers the disco under Billers.
-        await api('/api/admin/catalog', {
+        const result = await api<{ updated: boolean }>('/api/admin/catalog', {
           method: 'POST',
           json: {
             resource: 'biller',
@@ -173,7 +173,13 @@ export function CatalogClient() {
             },
           },
         });
-        toast({ title: 'Electricity provider added', description: 'Find it under the Billers tab.', tone: 'success' });
+        toast({
+          title: result.updated ? 'Electricity provider updated' : 'Electricity provider added',
+          description: result.updated
+            ? 'Its details and provider ID were updated. Find it under Billers.'
+            : 'Find it under the Billers tab.',
+          tone: 'success',
+        });
         setPlanModal(null);
         setTab('billers');
         void load();
@@ -374,7 +380,7 @@ export function CatalogClient() {
         }
         description={
           planForm.service === 'ELECTRICITY'
-            ? 'Electricity uses discos rather than bundles. This saves the provider under Billers so it appears on the electricity page.'
+            ? 'Electricity uses discos rather than bundles. Entering an existing disco code updates that provider instead of creating a duplicate.'
             : 'Prices are in naira — provider costs determine your margin.'
         }
         footer={
