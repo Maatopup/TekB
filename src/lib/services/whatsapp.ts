@@ -56,12 +56,24 @@ function settingsFor(tenant: Tenant): TenantSettings {
   return (tenant.settingsJson ?? {}) as TenantSettings;
 }
 
-function menuText(tenant: Tenant, balanceKobo?: number): string {
+function contactFooter(tenant: Tenant): string {
+  const settings = settingsFor(tenant);
+  const lines: string[] = [];
+  if (tenant.supportPhone) lines.push(`📞 ${tenant.supportPhone}`);
+  if (tenant.supportEmail) lines.push(`✉️ ${tenant.supportEmail}`);
+  if (tenant.whatsappNumber) lines.push(`💬 https://wa.me/${tenant.whatsappNumber.replace(/\D/g, '')}`);
+  if (settings.supportHours) lines.push(`🕒 ${settings.supportHours}`);
+  return lines.join('\n');
+}
+
+function menuText(tenant: Tenant, balanceKobo?: number, includeContacts = true): string {
   const settings = settingsFor(tenant);
   const menu =
     settings.whatsapp?.menu ??
     'Reply with a number:\n1️⃣ Buy data\n2️⃣ Buy airtime\n3️⃣ Wallet balance\n4️⃣ Recent transactions\n5️⃣ Support\n6️⃣ Fund wallet\n7️⃣ Refer & earn\n\n0️⃣ Cancel';
-  return balanceKobo === undefined ? menu : `Your wallet balance is *${formatNaira(balanceKobo)}*.\n\n${menu}`;
+  const base = balanceKobo === undefined ? menu : `Your wallet balance is *${formatNaira(balanceKobo)}*.\n\n${menu}`;
+  const contacts = includeContacts ? contactFooter(tenant) : '';
+  return contacts ? `${base}\n\n📇 *Contact us*\n${contacts}` : base;
 }
 
 async function reply(tenant: Tenant, waId: string, body: string) {
@@ -153,6 +165,7 @@ async function saveSession(input: {
 
 function registerPrompt(tenant: Tenant): string {
   const url = `${tenantPublicUrl(tenant)}/register`;
+  const contacts = contactFooter(tenant);
   return [
     `Welcome to *${tenant.name}* on WhatsApp 👋`,
     '',
@@ -162,7 +175,8 @@ function registerPrompt(tenant: Tenant): string {
     '2. Use the *same phone number* you are chatting from',
     '3. Fund your wallet, then come back and type *MENU*',
     '',
-    `Already registered? Make sure your profile phone matches this WhatsApp number, or contact support: ${tenant.supportPhone ?? tenant.whatsappNumber ?? ''}`,
+    'Already registered? Make sure your profile phone matches this WhatsApp number.',
+    contacts ? `\n📇 *Need help?*\n${contacts}` : 'Reply to this chat and our team will assist you.',
   ].join('\n');
 }
 
@@ -260,20 +274,23 @@ export async function processInboundMessage(input: {
     await saveSession({ tenantId: tenant.id, waId, userId: user.id, state: 'MENU', context: {} });
     return sent;
   }
-  if (text === '5' || text === 'support') {
+  if (['5', 'support', 'contact', 'contacts'].includes(text)) {
     const contacts = await db
       .select()
       .from(supportContacts)
       .where(and(eq(supportContacts.tenantId, tenant.id), eq(supportContacts.isActive, true)))
       .orderBy(supportContacts.sortOrder)
       .limit(4);
-    const lines = contacts.map(
-      (c) =>
-        `• *${c.label}* — ${c.name}\n  WhatsApp: https://wa.me/${c.whatsappNumber.replace(/\D/g, '')}${c.availability ? `\n  ${c.availability}` : ''}`,
-    );
-    await send(
-      `🙋 *Customer support*\n\n${lines.join('\n\n') || `Chat us on https://wa.me/${(tenant.whatsappNumber ?? '').replace(/\D/g, '')}`}\n\n${menuText(tenant)}`,
-    );
+    const lines = contacts.map((c) => {
+      const details = [`• *${c.label}* — ${c.name}`];
+      if (c.whatsappNumber) details.push(`  WhatsApp: https://wa.me/${c.whatsappNumber.replace(/\D/g, '')}`);
+      if (c.phone) details.push(`  Phone: ${c.phone}`);
+      if (c.email) details.push(`  Email: ${c.email}`);
+      if (c.availability) details.push(`  ${c.availability}`);
+      return details.join('\n');
+    });
+    const details = lines.join('\n\n') || contactFooter(tenant) || 'Reply to this chat and our team will assist you.';
+    await send(`🙋 *Customer support*\n\n${details}\n\n${menuText(tenant, undefined, false)}`);
     await saveSession({ tenantId: tenant.id, waId, userId: user.id, state: 'MENU', context: {} });
     return sent;
   }

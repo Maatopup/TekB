@@ -1,12 +1,13 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
-import { providers, tenants, whatsappMessages, whatsappSessions } from '@/db/schema';
+import { providers, tenants, whatsappMessages, whatsappSessions, type TenantSettings } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { whatsappConfigSchema } from '@/lib/validation';
 import { decryptJson, encryptJson } from '@/lib/crypto';
 import { simulateInbound, tenantPublicUrl } from '@/lib/services/whatsapp';
 import { writeAudit } from '@/lib/audit';
+import { getWalletForUser } from '@/lib/services/wallet';
 import { z } from 'zod';
 
 export const runtime = 'nodejs';
@@ -43,8 +44,22 @@ export const GET = withApi(async () => {
     .orderBy(desc(whatsappMessages.createdAt))
     .limit(80);
 
+  const settings = (auth.tenant.settingsJson ?? {}) as TenantSettings;
+  const wallet = await getWalletForUser(auth.tenant.id, auth.user.id);
+
   return ok({
     enabled: auth.tenant.whatsappEnabled,
+    contact: {
+      whatsappNumber: auth.tenant.whatsappNumber ?? '',
+      supportPhone: auth.tenant.supportPhone ?? '',
+      supportEmail: auth.tenant.supportEmail ?? '',
+      supportHours: settings.supportHours ?? '',
+    },
+    admin: {
+      name: `${auth.user.firstName} ${auth.user.lastName}`.trim(),
+      phone: auth.user.phone,
+      walletBalance: wallet.balance,
+    },
     provider: provider
       ? {
           id: provider.id,

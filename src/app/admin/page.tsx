@@ -5,7 +5,10 @@ import {
   Banknote,
   CircleAlert,
   CreditCard,
+  Mail,
+  MessageSquare,
   PackageX,
+  Phone,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -14,7 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getAuth } from '@/lib/auth';
-import { adminOverview } from '@/lib/services/stats';
+import { adminOverview, whatsappOverview } from '@/lib/services/stats';
 import { formatNaira } from '@/lib/money';
 import { formatDateTime } from '@/lib/format';
 import { PageHeader } from '@/components/page-header';
@@ -35,7 +38,10 @@ const HEALTH_TONE: Record<string, string> = {
 export default async function AdminOverviewPage() {
   const auth = await getAuth();
   if (!auth) return null;
-  const data = await adminOverview(auth.tenant.id);
+  const [data, whatsapp] = await Promise.all([
+    adminOverview(auth.tenant.id),
+    whatsappOverview(auth.tenant.id),
+  ]);
 
   return (
     <div>
@@ -81,6 +87,45 @@ export default async function AdminOverviewPage() {
           );
         })}
       </div>
+
+      {whatsapp ? (
+        <div className="mt-4 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex min-w-0 gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-sm">
+                <MessageSquare className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-display text-[15px] font-extrabold text-ink-950">WhatsApp bot</p>
+                  <span className={cn('badge !text-[9px]', whatsapp.enabled ? 'badge-success' : 'badge-neutral')}>
+                    {whatsapp.enabled ? 'enabled' : 'off'}
+                  </span>
+                  <span className={cn('badge !text-[9px]', whatsapp.providerStatus === 'ACTIVE' ? 'badge-success' : whatsapp.providerStatus === 'DISABLED' ? 'badge-neutral' : 'badge-warning')}>
+                    {whatsapp.providerStatus ? whatsapp.providerStatus.toLowerCase() : 'not configured'}
+                  </span>
+                </div>
+                <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-ink-600">
+                  Customers can buy on WhatsApp — and you can run a real transaction from this site with the bot console.
+                  No WhatsApp app or phone switching needed.
+                </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[10.5px] text-ink-500">
+                  <span className="inline-flex items-center gap-1.5"><Phone className="h-3 w-3 text-emerald-600" /> {whatsapp.supportPhone ?? 'Add support phone'}</span>
+                  <span className="inline-flex items-center gap-1.5"><Mail className="h-3 w-3 text-emerald-600" /> {whatsapp.supportEmail ?? 'Add support email'}</span>
+                  <span className="inline-flex items-center gap-1.5"><MessageSquare className="h-3 w-3 text-emerald-600" /> {whatsapp.botNumber ? `wa.me/${whatsapp.botNumber.replace(/\D/g, '')}` : 'Add bot number'}</span>
+                  <span className="font-semibold text-ink-600">{whatsapp.activeSessions} active chats · {whatsapp.messages7d} messages this week</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/admin/whatsapp#console" className="btn-dark btn-sm">
+                Open bot console <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link href="/admin/support" className="btn-outline btn-sm">Contact numbers</Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.5fr_1fr]">
         <Card className="p-5">

@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Loader2, MessageCircle, Play, Save, Send, Smartphone, Webhook } from 'lucide-react';
-import { api, ApiClientError, copyToClipboard } from '@/lib/client';
+import { Check, Clock, Copy, Loader2, MessageCircle, Phone, Save, Send, Smartphone, UsersRound, Wallet, Webhook } from 'lucide-react';
+import { api, ApiClientError, copyToClipboard, formatNairaClient } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input } from '@/components/ui';
@@ -23,6 +24,13 @@ interface Config {
   } | null;
   webhookPath: string;
   publicUrl: string;
+  contact: {
+    whatsappNumber: string;
+    supportPhone: string;
+    supportEmail: string;
+    supportHours: string;
+  };
+  admin: { name: string; phone: string; walletBalance: number };
   sessions: Array<{ id: string; waId: string; userId: string | null; state: string; lastMessageAt: string | null }>;
   messages: Array<{ id: string; waId: string; direction: string; body: string; status: string; createdAt: string }>;
 }
@@ -36,7 +44,9 @@ export function WhatsappClient() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [form, setForm] = useState({ enabled: false, phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '', appSecret: '', welcome: '' });
-  const [simPhone, setSimPhone] = useState('08031234567');
+  const [contactForm, setContactForm] = useState({ whatsappNumber: '', supportPhone: '', supportEmail: '', supportHours: '' });
+  const [contactBusy, setContactBusy] = useState(false);
+  const [simPhone, setSimPhone] = useState('');
   const [simText, setSimText] = useState('hi');
   const [chat, setChat] = useState<SimMessage[]>([]);
   const [simBusy, setSimBusy] = useState(false);
@@ -53,6 +63,8 @@ export function WhatsappClient() {
         businessAccountId: res.provider?.businessAccountId ?? '',
         verifyToken: res.provider?.verifyToken ?? '',
       }));
+      setContactForm({ ...res.contact });
+      setSimPhone((current) => current || res.admin.phone);
     } catch (err) {
       toast({ title: 'Could not load WhatsApp settings', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
     } finally {
@@ -85,6 +97,19 @@ export function WhatsappClient() {
       toast({ title: 'Could not save settings', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveContacts() {
+    setContactBusy(true);
+    try {
+      await api('/api/admin/whatsapp/contact', { method: 'PATCH', json: contactForm });
+      toast({ title: 'Bot contact details saved', tone: 'success' });
+      void load();
+    } catch (err) {
+      toast({ title: 'Could not save contact details', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
+    } finally {
+      setContactBusy(false);
     }
   }
 
@@ -149,6 +174,37 @@ export function WhatsappClient() {
           </Button>
         </div>
 
+        <div className="card p-5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-display text-[15px] font-bold text-ink-900">Bot contact details</p>
+              <p className="text-[11px] text-ink-500">Shown in the bot menu, support replies and this admin dashboard.</p>
+            </div>
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-sky-50 text-sky-600"><Phone className="h-4 w-4" /></span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Field label="Bot WhatsApp number" htmlFor="wa-contact-number" hint="The line customers message">
+              <Input id="wa-contact-number" value={contactForm.whatsappNumber} onChange={(e) => setContactForm({ ...contactForm, whatsappNumber: e.target.value })} placeholder="2348031234567" />
+            </Field>
+            <Field label="Support phone" htmlFor="wa-contact-phone" hint="For calls and escalation">
+              <Input id="wa-contact-phone" value={contactForm.supportPhone} onChange={(e) => setContactForm({ ...contactForm, supportPhone: e.target.value })} placeholder="08031234567" />
+            </Field>
+            <Field label="Support email" htmlFor="wa-contact-email">
+              <Input id="wa-contact-email" type="email" value={contactForm.supportEmail} onChange={(e) => setContactForm({ ...contactForm, supportEmail: e.target.value })} placeholder="support@yourbrand.ng" />
+            </Field>
+            <Field label="Support hours" htmlFor="wa-contact-hours">
+              <Input id="wa-contact-hours" value={contactForm.supportHours} onChange={(e) => setContactForm({ ...contactForm, supportHours: e.target.value })} placeholder="Mon–Sat, 8am – 8pm WAT" />
+            </Field>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-1.5 text-[10.5px] text-ink-400"><Clock className="h-3 w-3" /> Added to every menu and support reply.</p>
+            <div className="flex items-center gap-2">
+              <Link href="/admin/support" className="inline-flex items-center gap-1 text-[10.5px] font-bold text-brand-700 hover:underline"><UsersRound className="h-3.5 w-3.5" /> More agents</Link>
+              <Button onClick={saveContacts} loading={contactBusy} size="sm"><Save className="h-3.5 w-3.5" /> Save contact details</Button>
+            </div>
+          </div>
+        </div>
+
         <div className="card overflow-hidden">
           <div className="border-b border-ink-100 px-4 py-3">
             <p className="text-[12.5px] font-bold text-ink-900">Active bot sessions</p>
@@ -172,16 +228,41 @@ export function WhatsappClient() {
       </div>
 
       <div className="space-y-4">
-        <div className="card p-5">
+        <div id="console" className="card scroll-mt-24 p-5">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-50 text-emerald-600"><MessageCircle className="h-4 w-4" /></span>
-            <div>
-              <p className="text-[13px] font-bold text-ink-900">Bot simulator</p>
-              <p className="text-[10.5px] text-ink-500">Drive the real bot logic without WhatsApp credentials.</p>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[13px] font-bold text-ink-900">Transaction console</p>
+                <span className="badge !text-[8.5px] badge-success">live wallet</span>
+              </div>
+              <p className="text-[10.5px] text-ink-500">Drive the real bot logic and complete a purchase without leaving this dashboard.</p>
             </div>
           </div>
-          <Field label="Customer phone" htmlFor="sim-phone" className="mt-3"><Input id="sim-phone" value={simPhone} onChange={(e) => setSimPhone(e.target.value)} /></Field>
-          <div className="mt-3 h-[300px] overflow-y-auto rounded-xl bg-[#ECE5DD] p-3">
+
+          <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-ink-400">Transacting as</p>
+                <p className="truncate text-[12px] font-bold text-ink-900">{data?.admin.name}</p>
+                <p className="text-[10.5px] text-ink-500">{data?.admin.phone} · <span className="font-semibold">{formatNairaClient(data?.admin.walletBalance ?? 0)}</span> wallet</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setSimPhone(data?.admin.phone ?? '')} className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-ink-700 shadow-sm ring-1 ring-ink-200 hover:bg-ink-100">My number</button>
+                <button type="button" onClick={() => setSimPhone('08031234567')} className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-ink-700 shadow-sm ring-1 ring-ink-200 hover:bg-ink-100">Demo customer</button>
+              </div>
+            </div>
+            {(data?.admin.walletBalance ?? 0) <= 0 ? (
+              <p className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-700">
+                <Wallet className="h-3 w-3" /> Your admin wallet is empty. <Link href="/dashboard/wallet" className="font-bold underline">Fund it</Link> to complete a live transaction, or use the demo customer.
+              </p>
+            ) : null}
+          </div>
+
+          <Field label="Phone the bot should use" htmlFor="sim-phone" hint="Use your own number to transact directly from this console." className="mt-3">
+            <Input id="sim-phone" value={simPhone} onChange={(e) => setSimPhone(e.target.value)} placeholder="08031234567" />
+          </Field>
+          <div className="mt-3 h-[340px] overflow-y-auto rounded-xl bg-[#ECE5DD] p-3">
             {chat.length === 0 ? (
               <p className="mt-16 text-center text-[11px] text-ink-500">Send “hi” to start the conversation.</p>
             ) : (
@@ -199,9 +280,12 @@ export function WhatsappClient() {
             <Input value={simText} onChange={(e) => setSimText(e.target.value)} placeholder="Type a message…" />
             <Button type="submit" loading={simBusy}><Send className="h-3.5 w-3.5" /></Button>
           </form>
+          <p className="mt-2 text-[10px] leading-snug text-amber-700">
+            This runs the real bot. Confirming a purchase debits the selected account&apos;s wallet immediately.
+          </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {['hi', '1', '2', '3', '4', '7'].map((text) => (
-              <button key={text} type="button" onClick={() => { setSimText(text); }} className="rounded-full bg-ink-100 px-2.5 py-1 text-[10px] font-semibold text-ink-600 hover:bg-ink-200">{text === 'hi' ? 'Hi' : `Menu ${text}`}</button>
+            {['hi', '1', '2', '3', '4', '5', '7', 'contact'].map((text) => (
+              <button key={text} type="button" onClick={() => { setSimText(text); }} className="rounded-full bg-ink-100 px-2.5 py-1 text-[10px] font-semibold text-ink-600 hover:bg-ink-200">{text === 'hi' ? 'Hi' : text === 'contact' ? 'Contact' : `Menu ${text}`}</button>
             ))}
           </div>
         </div>

@@ -161,6 +161,8 @@ Per-tenant PayVessel keys are managed through the provider record (adapter `payv
 - Configure **Admin → WhatsApp bot** with the Cloud API phone-number ID, business account ID, access token, app secret and verify token.
 - Callback URL: `https://<your-domain>/api/webhooks/whatsapp`; use the same verify token in Meta.
 - The bot identifies customers by their WhatsApp number, shows a menu (data, airtime, balance, history, support, funding, referrals) and executes purchases through the same purchase service and wallet.
+- Add the bot's WhatsApp number, support phone, email and hours on the same page; they are included in every menu and support reply, and in the admin dashboard's WhatsApp card.
+- The **transaction console** on that page drives the real bot for the admin's own number or a demo/customer number, so a live purchase can be completed from the site without WhatsApp.
 - Unregistered numbers receive the registration URL for the resolved tenant.
 - A built-in **simulator** drives the real state machine without credentials, which is useful for QA and demos.
 

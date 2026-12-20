@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { UsersRound } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { WhatsappClient } from './whatsapp-client';
 
@@ -8,8 +10,9 @@ export default function AdminWhatsappPage() {
   return (
     <div>
       <PageHeader
-        title="WhatsApp transaction bot"
-        description="Connect the WhatsApp Cloud API and let registered customers buy data, airtime and more with their wallet."
+        title="WhatsApp bot & transaction console"
+        description="Set the bot's contact details, connect the WhatsApp Cloud API, and complete real test or live transactions from this dashboard."
+        actions={<Link href="/admin/support" className="btn-outline btn-sm"><UsersRound className="h-3.5 w-3.5" /> Support contacts</Link>}
       />
       <WhatsappClient />
     </div>

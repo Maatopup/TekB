@@ -13,6 +13,9 @@ import {
   transactions,
   users,
   wallets,
+  whatsappMessages,
+  whatsappSessions,
+  type TenantSettings,
 } from '@/db/schema';
 import { getWalletForUser } from './wallet';
 import { getReservedAccount } from './payvessel';
@@ -296,4 +299,56 @@ export async function catalogueCounts(tenantId: string) {
     .from(pinItems)
     .where(and(eq(pinItems.tenantId, tenantId), eq(pinItems.status, 'AVAILABLE')));
   return { plans: Number(planCount?.count ?? 0), pinStock: Number(stock?.count ?? 0) };
+}
+
+
+export async function whatsappOverview(tenantId: string) {
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  if (!tenant) return null;
+
+  const [provider] = await db
+    .select()
+    .from(providers)
+    .where(
+      and(
+        eq(providers.tenantId, tenantId),
+        eq(providers.adapterKey, 'whatsapp'),
+        eq(providers.kind, 'MESSAGING'),
+      ),
+    )
+    .limit(1);
+
+  const activeSince = new Date(Date.now() - 30 * 60_000);
+  const weekSince = new Date(Date.now() - 7 * 86_400_000);
+
+  const [sessions] = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(whatsappSessions)
+    .where(and(eq(whatsappSessions.tenantId, tenantId), gte(whatsappSessions.lastMessageAt, activeSince)));
+
+  const [messages] = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(whatsappMessages)
+    .where(and(eq(whatsappMessages.tenantId, tenantId), gte(whatsappMessages.createdAt, weekSince)));
+
+  const [last] = await db
+    .select({ createdAt: whatsappMessages.createdAt })
+    .from(whatsappMessages)
+    .where(eq(whatsappMessages.tenantId, tenantId))
+    .orderBy(desc(whatsappMessages.createdAt))
+    .limit(1);
+
+  const settings = (tenant.settingsJson ?? {}) as TenantSettings;
+
+  return {
+    enabled: tenant.whatsappEnabled,
+    providerStatus: provider?.status ?? null,
+    botNumber: tenant.whatsappNumber,
+    supportPhone: tenant.supportPhone,
+    supportEmail: tenant.supportEmail,
+    supportHours: settings.supportHours ?? null,
+    activeSessions: Number(sessions?.value ?? 0),
+    messages7d: Number(messages?.value ?? 0),
+    lastMessageAt: last?.createdAt ?? null,
+  };
 }

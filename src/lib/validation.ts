@@ -257,6 +257,13 @@ export const whatsappConfigSchema = z.object({
   welcome: z.string().trim().max(1000).optional().or(z.literal('')),
 });
 
+export const whatsappContactSchema = z.object({
+  whatsappNumber: z.string().trim().max(20).optional().or(z.literal('')),
+  supportPhone: z.string().trim().max(20).optional().or(z.literal('')),
+  supportEmail: z.string().trim().email().max(160).optional().or(z.literal('')),
+  supportHours: z.string().trim().max(120).optional().or(z.literal('')),
+});
+
 export const storefrontItemSchema = z.object({
   title: z.string().trim().min(2).max(120),
   slug: z
