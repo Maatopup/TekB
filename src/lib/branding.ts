@@ -35,3 +35,15 @@ export function renameBrandText(
   if (!value || !oldName || oldName === newName) return value;
   return value.split(oldName).join(newName);
 }
+
+/**
+ * Keeps the configured SMTP address but swaps the visible sender name for the
+ * current brand, so emails do not keep showing the previous website name.
+ */
+export function brandEmailFrom(name: string, configuredFrom: string): string {
+  const match = configuredFrom.match(/<([^>]+)>/);
+  const address = match?.[1]?.trim() ?? (configuredFrom.includes('@') ? configuredFrom.trim() : '');
+  const display = name.replace(/["\\\r\n]/g, '').trim();
+  if (!address || !display) return configuredFrom;
+  return `"${display}" <${address}>`;
+}

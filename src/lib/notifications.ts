@@ -7,6 +7,7 @@ import { env } from './env';
 import { sendWhatsappText } from './messaging';
 import { formatNaira } from './money';
 import { NOTIFICATION_EVENTS, type NotificationEvent } from './constants';
+import { brandEmailFrom } from './branding';
 import type { Tenant, User } from './types';
 
 export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'SMS' | 'PUSH' | 'WHATSAPP';
@@ -83,11 +84,11 @@ function getTransporter() {
   return transporter;
 }
 
-async function deliverEmail(input: { to: string; subject: string; html: string; text: string }) {
+async function deliverEmail(input: { from: string; to: string; subject: string; html: string; text: string }) {
   if (!smtpConfigured()) return 'SIMULATED' as const;
   try {
     await getTransporter().sendMail({
-      from: env.smtp.from,
+      from: input.from,
       to: input.to,
       subject: input.subject,
       text: input.text,
@@ -199,6 +200,7 @@ export async function notify(input: NotifyInput): Promise<void> {
         let status: string = 'SENT';
         if (row.channel === 'EMAIL') {
           status = await deliverEmail({
+            from: brandEmailFrom(tenant.name, env.smtp.from),
             to: user.email,
             subject: `${tenant.name}: ${input.title}`,
             html: input.emailHtml ?? emailTemplate(tenant, input.title, input.body),

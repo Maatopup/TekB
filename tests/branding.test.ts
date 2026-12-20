@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { renameBrandInSettings, renameBrandText } from '../src/lib/branding';
+import { brandEmailFrom, renameBrandInSettings, renameBrandText } from '../src/lib/branding';
 
 test('renaming the brand updates editable settings copy', () => {
   const updated = renameBrandInSettings(
@@ -30,4 +30,15 @@ test('brand text replacement only touches the exact old name', () => {
   assert.equal(renameBrandText('Welcome to TekB', 'TekB', 'SwiftLink'), 'Welcome to SwiftLink');
   assert.equal(renameBrandText('TekB Hub is a provider', 'TekB', 'SwiftLink'), 'SwiftLink Hub is a provider');
   assert.equal(renameBrandText(null, 'TekB', 'SwiftLink'), null);
+});
+
+test('email sender name follows the current brand but keeps the address', () => {
+  assert.equal(
+    brandEmailFrom('BrandCheck', 'TekB <no-reply@tekb.ng>'),
+    '"BrandCheck" <no-reply@tekb.ng>',
+  );
+  assert.equal(
+    brandEmailFrom('BrandCheck', 'no-reply@tekb.ng'),
+    '"BrandCheck" <no-reply@tekb.ng>',
+  );
 });
