@@ -58,7 +58,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           </span>
           <h2 className="mt-3 font-display text-[19px] font-extrabold text-ink-950">{meta.label}</h2>
           <p className="mt-1 text-[12px] text-ink-500">
-            {success ? 'Your order was delivered successfully.' : failed ? tx.failureReason ?? 'The provider could not complete this order.' : 'Waiting for the provider to confirm this order.'}
+            {success ? 'Your order was delivered successfully.' : failed ? tx.failureReason ?? 'We could not complete this order.' : 'Waiting for confirmation on this order.'}
           </p>
           <p className="mt-3 font-display text-[32px] font-extrabold tracking-tight text-ink-950">{formatNaira(tx.amount)}</p>
           <p className="text-[11px] text-ink-400">{tx.service.replace('_', ' ')} · {formatDateTime(tx.createdAt)}</p>
@@ -73,7 +73,6 @@ export default async function TransactionDetailPage({ params }: { params: Promis
             {tx.meterType ? <Row label="Meter type" value={tx.meterType} /> : null}
             <Row label="Amount charged" value={formatNaira(tx.amount)} />
             <Row label="Payment channel" value={tx.channel === 'WHATSAPP' ? 'WhatsApp bot' : tx.channel === 'API' ? 'API' : 'Website'} />
-            <Row label="Provider reference" value={tx.providerRef ?? '—'} />
             <Row label="Status" value={<span className={meta.className}>{meta.label}</span>} />
             <Row label="Date" value={formatDateTime(tx.createdAt)} />
             {tx.completedAt ? <Row label="Completed" value={formatDateTime(tx.completedAt)} /> : null}
@@ -110,7 +109,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           {pending ? (
             <div className="mt-4 flex items-start gap-2 rounded-xl bg-sky-50 p-3 text-[11.5px] text-sky-800">
               <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-              We are still waiting for the provider. If it fails, your wallet is refunded automatically — no need to contact support.
+              We are still confirming this order. If it fails, your wallet is refunded automatically — no need to contact support.
             </div>
           ) : null}
 

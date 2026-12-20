@@ -65,7 +65,7 @@ export default async function TransactionsPage({
     <div>
       <PageHeader
         title="Transactions"
-        description="Every purchase, its live provider status and your receipts in one place."
+        description="Every purchase, its live status and your receipts in one place."
         breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Transactions' }]}
       />
 

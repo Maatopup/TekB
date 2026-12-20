@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { storefrontItems } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
-import { PageHeader } from '@/components/page-header';
+import { ServiceTopBar } from '@/components/purchase/service-topbar';
 import { StoreGrid } from '@/components/store/store-grid';
 
 export const dynamic = 'force-dynamic';
@@ -22,12 +22,8 @@ export default async function StorePage() {
   ]);
 
   return (
-    <div>
-      <PageHeader
-        title="Deals store"
-        description="Hand-picked data bundles and TV offers at special prices — pay straight from your wallet."
-        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Store' }]}
-      />
+    <div className="mx-auto w-full max-w-2xl pb-10">
+      <ServiceTopBar title="Store" />
       <StoreGrid
         balance={wallet.balance}
         defaultPhone={auth.user.phone}

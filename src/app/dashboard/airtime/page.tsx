@@ -1,6 +1,6 @@
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
-import { PageHeader } from '@/components/page-header';
+import { ServiceTopBar } from '@/components/purchase/service-topbar';
 import { Alert, Card } from '@/components/ui';
 import { BuyAirtimeForm } from '@/components/purchase/buy-airtime-form';
 
@@ -13,12 +13,8 @@ export default async function AirtimePage() {
   const wallet = await getWalletForUser(auth.tenant.id, auth.user.id);
 
   return (
-    <div>
-      <PageHeader
-        title="Airtime top-up"
-        description="Instant airtime on all Nigerian networks, delivered to any number."
-        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Airtime' }]}
-      />
+    <div className="mx-auto w-full max-w-2xl pb-10">
+      <ServiceTopBar title="Buy Airtime" />
       {wallet.balance < 5000 ? (
         <Alert tone="warning" title="Low wallet balance" className="mb-5">
           Fund your wallet to top up airtime.

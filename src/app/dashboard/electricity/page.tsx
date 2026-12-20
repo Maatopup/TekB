@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { billers } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
-import { PageHeader } from '@/components/page-header';
+import { ServiceTopBar } from '@/components/purchase/service-topbar';
 import { Alert, Card } from '@/components/ui';
 import { BuyElectricityForm } from '@/components/purchase/buy-electricity-form';
 
@@ -23,12 +23,8 @@ export default async function ElectricityPage() {
   ]);
 
   return (
-    <div>
-      <PageHeader
-        title="Electricity bills"
-        description="Buy prepaid tokens or pay postpaid bills. We verify the meter and show the customer name before payment."
-        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Electricity' }]}
-      />
+    <div className="mx-auto w-full max-w-2xl pb-10">
+      <ServiceTopBar title="Electricity" />
       {rows.length === 0 ? (
         <Alert tone="warning" title="No electricity providers configured">Please contact support.</Alert>
       ) : (

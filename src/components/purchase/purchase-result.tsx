@@ -17,7 +17,6 @@ export interface PurchaseResultData {
   pins?: Array<{ serial: string; pin: string }>;
   token?: string;
   units?: string;
-  providerName?: string | null;
 }
 
 export function PurchaseResultModal({
@@ -46,9 +45,11 @@ export function PurchaseResultModal({
           {success ? 'Delivered successfully' : processing ? 'Processing your order' : 'Transaction failed'}
         </h2>
         <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">
-          {processing
-            ? 'The provider has accepted your order and will confirm shortly. We will notify you.'
-            : result.message}
+          {success
+            ? 'Your order was completed successfully.'
+            : processing
+              ? 'Your order has been accepted and will be confirmed shortly. We will notify you.'
+              : result.message}
         </p>
         <p className="mt-3 font-display text-[28px] font-extrabold tracking-tight text-ink-900">
           {formatNairaClient(result.amountKobo)}

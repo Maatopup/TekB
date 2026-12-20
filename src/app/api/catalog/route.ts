@@ -72,6 +72,7 @@ export const GET = withApi(async (request) => {
       validity: plan.validity,
       price: plan.price,
       isActive: plan.isActive,
+      metadata: plan.metadataJson,
     })),
     billers: billerRows.map((biller) => ({
       id: biller.id,

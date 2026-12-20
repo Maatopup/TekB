@@ -3,7 +3,7 @@ import { db } from '@/db';
 import { billers, plans } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
-import { PageHeader } from '@/components/page-header';
+import { ServiceTopBar } from '@/components/purchase/service-topbar';
 import { Alert, Card } from '@/components/ui';
 import { BuyCableForm } from '@/components/purchase/buy-cable-form';
 
@@ -28,12 +28,8 @@ export default async function CablePage() {
   ]);
 
   return (
-    <div>
-      <PageHeader
-        title="Cable TV subscriptions"
-        description="Renew DStv, GOtv and StarTimes instantly. We verify the smartcard and show the account holder before payment."
-        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Cable TV' }]}
-      />
+    <div className="mx-auto w-full max-w-2xl pb-10">
+      <ServiceTopBar title="Cable TV" />
       {billerRows.length === 0 ? (
         <Alert tone="warning" title="No cable providers configured">Please contact support.</Alert>
       ) : (
