@@ -130,10 +130,13 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const name = firstDefined(
       asString(getPath(payload, mappings.customerNamePath ?? 'customerName')),
       asString(getPath(payload, 'customer_name')),
+      asString(getPath(payload, 'Customer_Name')),
       asString(getPath(payload, 'customer.name')),
       asString(getPath(payload, 'data.customerName')),
       asString(getPath(payload, 'data.customer_name')),
+      asString(getPath(payload, 'content.Customer_Name')),
       asString(getPath(payload, 'name')),
+      asString(getPath(payload, 'data.name')),
     );
     return {
       success: success && !!name,
@@ -148,6 +151,7 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       message:
         firstDefined(
           asString(getPath(payload, 'message')),
+          asString(getPath(payload, 'msg')),
           asString(getPath(payload, 'data.message')),
         ) ?? (success ? 'Customer verified' : 'Verification failed'),
       raw: response.payload,

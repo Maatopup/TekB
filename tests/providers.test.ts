@@ -80,13 +80,23 @@ test('Maatopup verification uses provider-specific field names', async () => {
   const captured: { value?: { url: string; body: unknown } } = {};
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
-    return new Response(JSON.stringify({ status: 'success', customer_name: 'Ada Okafor' }), {
+    return new Response(
+      JSON.stringify({
+        status: 'success',
+        Status: 'successful',
+        msg: 'ADA OKAFOR',
+        name: 'ADA OKAFOR',
+        Customer_Name: 'ADA OKAFOR',
+      }),
+      {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }) as typeof fetch;
+  let result: Awaited<ReturnType<typeof adapter.verify>> | undefined;
   try {
-    await adapter.verify({
+    result = await adapter.verify({
       provider: {
         id: 'prv_maatopup',
         baseUrl: 'https://maatopup.com',
@@ -104,6 +114,8 @@ test('Maatopup verification uses provider-specific field names', async () => {
     globalThis.fetch = originalFetch;
   }
   assert.equal(captured.value?.url, 'https://maatopup.com/api/electricity/verify');
+  assert.equal(result?.success, true);
+  assert.equal(result?.customerName, 'ADA OKAFOR');
   assert.deepEqual(captured.value?.body, {
     provider: '2',
     phone: '12345678901',
@@ -176,4 +188,47 @@ test('PayVessel is registered as a payment provider and tests its own credential
   assert.equal(captured.value?.headers['api-key'], 'pv_public');
   assert.equal(captured.value?.headers['api-secret'], 'pv_secret');
   assert.equal(captured.value?.headers.Authorization, undefined);
+});
+
+test('Maatopup cable verification posts the provider and IUC number', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['CABLE']);
+  const originalFetch = globalThis.fetch;
+  const captured: { value?: { url: string; body: unknown } } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    return new Response(JSON.stringify({ status: 'success', name: 'MUSA IBRAHIM' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  let result: Awaited<ReturnType<typeof adapter.verify>> | undefined;
+  try {
+    result = await adapter.verify({
+      provider: {
+        id: 'prv_maatopup',
+        baseUrl: 'https://maatopup.com',
+        configJson: defaultProviderConfig('maatopup'),
+      },
+      config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+      credentials: { apiKey: 'mp_live_123' },
+      service: 'CABLE',
+      billerCode: 'DSTV',
+      providerBillerCode: '2',
+      recipient: '7032104567',
+    } as never);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.value?.url, 'https://maatopup.com/api/cabletv/verify');
+  assert.deepEqual(captured.value?.body, { provider: '2', phone: '7032104567', iucnumber: '7032104567' });
+  assert.equal(result?.success, true);
+  assert.equal(result?.customerName, 'MUSA IBRAHIM');
+});
+
+test('biller provider codes resolve the catalog primary value', async () => {
+  const { resolveBillerProviderCode } = await import('../src/lib/services/verification');
+  assert.equal(resolveBillerProviderCode({ primary: '2' }, 'prv_maatopup', 'maatopup', 'DSTV'), '2');
+  assert.equal(resolveBillerProviderCode({ maatopup: '7', primary: '2' }, 'prv_x', 'maatopup', 'DSTV'), '7');
+  assert.equal(resolveBillerProviderCode(null, 'prv_maatopup', 'maatopup', 'DSTV'), 'DSTV');
 });

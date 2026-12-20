@@ -8,6 +8,20 @@ import type { ServiceType } from '@/lib/constants';
 import { getProviderRoutes, recordProviderHealth } from './routing';
 import { issueVerificationToken } from './verification-token';
 
+/**
+ * Resolves the provider's own ID for a biller. The catalog UI stores a single
+ * "Provider code" under `primary`, while seeded/advanced configs can target a
+ * specific provider by id or slug.
+ */
+export function resolveBillerProviderCode(
+  codes: Record<string, string> | null | undefined,
+  providerId: string,
+  providerSlug: string,
+  fallback: string,
+): string {
+  return codes?.[providerId] ?? codes?.[providerSlug] ?? codes?.primary ?? fallback;
+}
+
 export interface CustomerVerification {
   customerName: string;
   address?: string;
@@ -76,10 +90,12 @@ export async function verifyCustomer(input: {
   for (const route of routes) {
     const adapter = getAdapter(route.provider.adapterKey);
     if (!adapter?.verify) continue;
-    const providerBillerCode =
-      biller.providerCodesJson?.[route.provider.id] ??
-      biller.providerCodesJson?.[route.provider.slug] ??
-      biller.code;
+    const providerBillerCode = resolveBillerProviderCode(
+      biller.providerCodesJson,
+      route.provider.id,
+      route.provider.slug,
+      biller.code,
+    );
 
     try {
       const result = await adapter.verify({
@@ -93,13 +109,15 @@ export async function verifyCustomer(input: {
         recipient,
         meterType: input.meterType,
       });
+      // A reachability failure is our network, not a bad customer number.
+      const networkFailure = /Could not reach|timed out before the provider/i.test(result.message ?? '');
       await recordProviderHealth({
         tenantId: input.tenant.id,
         providerId: route.provider.id,
         success: result.success,
         latencyMs: 0,
         error: result.success ? null : result.message,
-        definitive: true,
+        definitive: !networkFailure,
       });
       if (result.success && result.customerName) {
         const verificationToken = await issueVerificationToken({
