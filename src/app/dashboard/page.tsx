@@ -99,96 +99,71 @@ export default async function DashboardHomePage() {
         </Alert>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
-        {/* Wallet hero card */}
-        <div className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift">
-          <div
-            className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full opacity-40 blur-3xl"
-            style={{ background: tenant.primaryColor }}
-          />
-          <div className="pointer-events-none absolute -bottom-24 -left-10 h-52 w-52 rounded-full bg-accent/20 blur-3xl" />
-          <div className="relative">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-white/45">Available balance</p>
-                <p className="mt-2 font-display text-[34px] font-extrabold tracking-tight sm:text-[40px]">
-                  {formatNaira(overview.wallet.balance)}
-                </p>
-                <p className="mt-1 text-[11.5px] text-white/45">{overview.wallet.currency} · Ledger verified</p>
-              </div>
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10">
-                <Wallet className="h-5 w-5" />
-              </span>
+      {/* Wallet hero card */}
+      <div className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift">
+        <div
+          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full opacity-40 blur-3xl"
+          style={{ background: tenant.primaryColor }}
+        />
+        <div className="pointer-events-none absolute -bottom-24 -left-10 h-52 w-52 rounded-full bg-accent/20 blur-3xl" />
+        <div className="relative">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-white/45">Available balance</p>
+              <p className="mt-2 font-display text-[34px] font-extrabold tracking-tight sm:text-[40px]">
+                {formatNaira(overview.wallet.balance)}
+              </p>
+              <p className="mt-1 text-[11.5px] text-white/45">{overview.wallet.currency} · Ledger verified</p>
             </div>
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10">
+              <Wallet className="h-5 w-5" />
+            </span>
+          </div>
 
-            {overview.reservedAccount ? (
-              <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/40">Your funding account</p>
-                    <p className="mt-1 font-display text-[18px] font-bold tracking-wide">{overview.reservedAccount.accountNumber}</p>
-                    <p className="text-[11px] text-white/50">
-                      {overview.reservedAccount.bankName} · {overview.reservedAccount.accountName}
-                    </p>
-                  </div>
-                  <CopyButton value={overview.reservedAccount.accountNumber} label="Copy" className="bg-white/10 text-white hover:bg-white/20" />
-                </div>
-              </div>
-            ) : (
-              <Link
-                href={verified ? '/dashboard/wallet' : '/dashboard/kyc'}
-                className="mt-5 flex items-center justify-between rounded-2xl border border-dashed border-white/20 bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
-              >
+          {overview.reservedAccount ? (
+            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[12px] font-semibold">Get your dedicated funding account</p>
-                  <p className="text-[11px] text-white/50">{verified ? 'Generate your reserved account number' : 'Complete KYC to unlock it'}</p>
+                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/40">Your funding account</p>
+                  <p className="mt-1 font-display text-[18px] font-bold tracking-wide">{overview.reservedAccount.accountNumber}</p>
+                  <p className="text-[11px] text-white/50">
+                    {overview.reservedAccount.bankName} · {overview.reservedAccount.accountName}
+                  </p>
                 </div>
-                <ChevronRight className="h-4 w-4 text-white/50" />
-              </Link>
-            )}
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Link href="/dashboard/wallet" className="rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-ink-900 hover:bg-white/90">
-                Fund wallet
-              </Link>
-              <Link href="/dashboard/transactions" className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15">
-                View transactions
-              </Link>
-              {wa ? (
-                <a
-                  href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi, I need help with my ${tenant.name} wallet`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15"
-                >
-                  WhatsApp support
-                </a>
-              ) : null}
-            </div>
-          </div>
-        </div>
-
-        {/* Right side stats */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          <div className="grid grid-cols-2 gap-4">
-            <StatCard label="Transactions" value={overview.counts.total} icon={<Clock className="h-4 w-4" />} tone="brand" hint={`${overview.counts.success} successful`} />
-            <StatCard label="Total spent" value={formatNaira(overview.counts.spent, { compact: true })} icon={<ArrowUpRight className="h-4 w-4" />} tone="default" hint="Lifetime successful" />
-          </div>
-          <Card className="p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-400">Referral earnings</p>
-                <p className="mt-1 font-display text-[22px] font-extrabold text-ink-900">{formatNaira(overview.referrals.totalEarned)}</p>
-                <p className="text-[11px] text-ink-500">{overview.referrals.qualifiedReferrals} qualified of {overview.referrals.totalReferrals} referrals</p>
+                <CopyButton value={overview.reservedAccount.accountNumber} label="Copy" className="bg-white/10 text-white hover:bg-white/20" />
               </div>
-              <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent/10 text-amber-600">
-                <Gift className="h-5 w-5" />
-              </span>
             </div>
-            <Link href="/dashboard/referrals" className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-brand-700 hover:underline">
-              Refer & earn <ArrowRight className="h-3.5 w-3.5" />
+          ) : (
+            <Link
+              href={verified ? '/dashboard/wallet' : '/dashboard/kyc'}
+              className="mt-5 flex items-center justify-between rounded-2xl border border-dashed border-white/20 bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+            >
+              <div>
+                <p className="text-[12px] font-semibold">Get your dedicated funding account</p>
+                <p className="text-[11px] text-white/50">{verified ? 'Generate your reserved account number' : 'Complete KYC to unlock it'}</p>
+              </div>
+              <ChevronRight className="h-4 w-4 text-white/50" />
             </Link>
-          </Card>
+          )}
+
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link href="/dashboard/wallet" className="rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-ink-900 hover:bg-white/90">
+              Fund wallet
+            </Link>
+            <Link href="/dashboard/transactions" className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15">
+              View transactions
+            </Link>
+            {wa ? (
+              <a
+                href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi, I need help with my ${tenant.name} wallet`)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15"
+              >
+                WhatsApp support
+              </a>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -210,6 +185,43 @@ export default async function DashboardHomePage() {
               </Link>
             );
           })}
+        </div>
+
+        {/* Account stats, kept below the service shortcuts */}
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <StatCard
+            label="Transactions"
+            value={overview.counts.total}
+            icon={<Clock className="h-4 w-4" />}
+            tone="brand"
+            hint={`${overview.counts.success} successful`}
+          />
+          <StatCard
+            label="Total spent"
+            value={formatNaira(overview.counts.spent, { compact: true })}
+            icon={<ArrowUpRight className="h-4 w-4" />}
+            tone="default"
+            hint="Lifetime successful"
+          />
+          <Card className="p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[12px] font-medium uppercase tracking-wider text-ink-500">Referral earnings</p>
+                <p className="mt-2 font-display text-[26px] font-bold leading-none tracking-tight text-ink-900">
+                  {formatNaira(overview.referrals.totalEarned)}
+                </p>
+                <p className="mt-2 text-[12px] text-ink-500">
+                  {overview.referrals.qualifiedReferrals} qualified of {overview.referrals.totalReferrals} referrals
+                </p>
+              </div>
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent/10 text-amber-600">
+                <Gift className="h-4 w-4" />
+              </span>
+            </div>
+            <Link href="/dashboard/referrals" className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-brand-700 hover:underline">
+              Refer &amp; earn <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </Card>
         </div>
       </section>
 
