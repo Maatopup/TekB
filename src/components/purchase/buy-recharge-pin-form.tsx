@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Check, KeyRound, Loader2, PackageOpen, ShieldCheck, Wallet } from 'lucide-react';
+import { Building2, Check, KeyRound, Loader2, PackageOpen, ShieldCheck, Wallet } from 'lucide-react';
 import { api, ApiClientError, formatNairaClient } from '@/lib/client';
 import { NETWORKS, NETWORK_META, type Network } from '@/lib/constants';
 import { cn } from '@/lib/cn';
@@ -51,6 +51,7 @@ export function BuyRechargePinForm({
   const [result, setResult] = useState<PurchaseResultData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pin, setPin] = useState('');
+  const [businessName, setBusinessName] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
   const networkProducts = useMemo(
@@ -114,6 +115,7 @@ export function BuyRechargePinForm({
         json: {
           service: 'RECHARGE_PIN',
           pinProductId: selected.id,
+          ...(businessName.trim() ? { businessName: businessName.trim() } : {}),
           idempotencyKey,
           channel: 'WEB',
           ...(hasTransactionPin ? { transactionPin: pin } : {}),
@@ -259,6 +261,24 @@ export function BuyRechargePinForm({
         </div>
       ) : null}
 
+      <Field
+        label="Business name on card"
+        htmlFor="recharge-business-name"
+        className="mt-4"
+        hint="Optional. Printed at the top of the recharge card. Leave blank to show your account name."
+      >
+        <Input
+          id="recharge-business-name"
+          type="text"
+          maxLength={80}
+          autoComplete="organization"
+          placeholder="e.g. Adaeze Digital Services"
+          icon={<Building2 className="h-4 w-4" />}
+          value={businessName}
+          onChange={(event) => setBusinessName(event.target.value)}
+        />
+      </Field>
+
       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-ink-200 bg-ink-50/40 px-4 py-3">
         <span className="flex items-center gap-2 text-[11.5px] text-ink-500"><Wallet className="h-3.5 w-3.5" /> Wallet balance</span>
         <span className="text-[12.5px] font-bold text-ink-900">{formatNairaClient(balance)}</span>
@@ -318,6 +338,7 @@ export function BuyRechargePinForm({
             </div>
             <ConfirmLine label="Product" value={selected.name} />
             <ConfirmLine label="Quantity" value="1" />
+            {businessName.trim() ? <ConfirmLine label="Business name" value={businessName.trim()} /> : null}
             <ConfirmLine label="Face value" value={formatNairaClient(selected.faceValue)} />
             <ConfirmLine label="Amount" value={formatNairaClient(selected.price)} />
             <BalanceAfter balance={balance} amount={selected.price} />

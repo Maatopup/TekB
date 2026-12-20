@@ -24,6 +24,22 @@ test('transaction schema accepts a data purchase', () => {
   assert.equal(parsed.service, 'DATA');
 });
 
+test('transaction schema accepts a business name for recharge PIN cards', () => {
+  const parsed = transactionSchema.parse({
+    service: 'RECHARGE_PIN',
+    pinProductId: 'pp_mtn_100',
+    businessName: '  Adaeze Digital Services  ',
+  });
+  assert.equal(parsed.businessName, 'Adaeze Digital Services');
+  assert.equal(
+    transactionSchema.safeParse({
+      service: 'RECHARGE_PIN',
+      businessName: 'x'.repeat(81),
+    }).success,
+    false,
+  );
+});
+
 test('transaction schema rejects unknown networks', () => {
   const result = transactionSchema.safeParse({ service: 'AIRTIME', network: 'ETISALAT', recipient: '08031234567' });
   assert.equal(result.success, false);

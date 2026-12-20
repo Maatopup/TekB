@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Copy, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Copy, Printer, XCircle } from 'lucide-react';
 import { Modal, Button, CopyButton } from '@/components/ui';
 import { api, formatNairaClient } from '@/lib/client';
 import { cn } from '@/lib/cn';
@@ -152,6 +152,17 @@ export function PurchaseResultModal({
 
       {live.units ? (
         <p className="mt-3 text-center text-[12px] text-ink-600">Units: <span className="font-semibold">{live.units}</span></p>
+      ) : null}
+
+      {live.service === 'RECHARGE_PIN' && success && live.pin ? (
+        <Link
+          href={`/print/recharge-card/${encodeURIComponent(live.reference)}`}
+          target="_blank"
+          rel="noreferrer"
+          className="btn-primary mt-3 w-full"
+        >
+          <Printer className="h-4 w-4" /> Print recharge card
+        </Link>
       ) : null}
 
       {!success && !processing ? (

@@ -262,6 +262,9 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
       amountKobo = pinSellingPrice(product, settings, service);
       costKobo = product.costPrice;
       if (service === 'RECHARGE_PIN') {
+        meta.faceValue = product.faceValue;
+        const businessName = input.businessName?.trim().slice(0, 80);
+        if (businessName) meta.businessName = businessName;
         const pinDiscountBps = normalizeDiscountBps(settings.pinDiscountBps);
         if (pinDiscountBps > 0) meta.pinDiscountBps = pinDiscountBps;
       }

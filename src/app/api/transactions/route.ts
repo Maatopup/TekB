@@ -51,6 +51,7 @@ export const POST = withApi(async (request) => {
     amount: amountKobo,
     meterType: body.meterType,
     recipientName: body.recipientName,
+    businessName: body.businessName,
     channel: body.channel ?? 'WEB',
     idempotencyKey: body.idempotencyKey,
     verificationToken: body.verificationToken,

@@ -75,6 +75,7 @@ export const transactionSchema = z.object({
   amount: z.coerce.number().int().min(0).max(10_000_000).optional(),
   meterType: z.string().trim().max(30).optional(),
   recipientName: z.string().trim().max(120).optional(),
+  businessName: z.string().trim().max(80).optional(),
   channel: z.enum(['WEB', 'ANDROID', 'WHATSAPP', 'STORE', 'API']).optional(),
   idempotencyKey: z.string().trim().min(8).max(100).optional(),
   verificationToken: z.string().trim().max(1000).optional(),

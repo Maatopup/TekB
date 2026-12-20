@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   HelpCircle,
+  Printer,
   RotateCcw,
   ShieldCheck,
   XCircle,
@@ -40,8 +41,10 @@ export default async function TransactionDetailPage({ params }: { params: Promis
   const success = tx.status === 'SUCCESS';
   const failed = tx.status === 'FAILED';
   const pending = !success && !failed;
-  const token = (tx.metaJson as { token?: string } | null)?.token;
-  const units = (tx.metaJson as { units?: string } | null)?.units;
+  const txMeta = (tx.metaJson ?? {}) as { token?: string; units?: string; businessName?: string };
+  const token = txMeta.token;
+  const units = txMeta.units;
+  const businessName = txMeta.businessName?.trim();
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -70,6 +73,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
             <Row label="Reference" value={<span className="inline-flex items-center gap-1 font-mono text-[11.5px]">{tx.reference}<CopyButton value={tx.reference} label="" /></span>} />
             <Row label="Service" value={tx.service.replace('_', ' ')} />
             {tx.planName ? <Row label="Plan / package" value={tx.planName} /> : null}
+            {businessName ? <Row label="Card business name" value={businessName} /> : null}
             <Row label="Recipient" value={tx.recipientName ? `${tx.recipientName} · ${tx.recipient}` : tx.recipient} />
             {tx.meterType ? <Row label="Meter type" value={tx.meterType} /> : null}
             <Row label="Amount charged" value={formatNaira(tx.amount)} />
@@ -120,6 +124,11 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           ) : null}
 
           <div className="mt-5 flex flex-wrap gap-2 print:hidden">
+            {tx.service === 'RECHARGE_PIN' && tx.pin ? (
+              <Link href={`/print/recharge-card/${encodeURIComponent(tx.reference)}`} target="_blank" className="btn-primary btn-sm">
+                <Printer className="h-3.5 w-3.5" /> Print recharge card
+              </Link>
+            ) : null}
             <Link href="/dashboard/transactions" className="btn-outline btn-sm"><ArrowLeft className="h-3.5 w-3.5" /> All transactions</Link>
             <Link href={`/dashboard/support?ref=${encodeURIComponent(tx.reference)}`} className="btn-primary btn-sm"><HelpCircle className="h-3.5 w-3.5" /> Get help with this order</Link>
           </div>

@@ -27,6 +27,8 @@ export interface PurchaseInput {
   network?: string;
   meterType?: string;
   recipientName?: string;
+  /** Optional name printed on a purchased recharge card. */
+  businessName?: string;
   pinProductId?: string;
   channel?: 'WEB' | 'ANDROID' | 'WHATSAPP' | 'STORE' | 'API';
   idempotencyKey?: string;

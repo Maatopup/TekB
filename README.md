@@ -60,7 +60,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - Dashboard with wallet, quick actions, live transaction status, referral earnings and account health.
 - **Data / airtime**: network and plan pickers, validation, confirm sheet, live provider result.
 - **Electricity / cable**: the meter or smartcard is verified first and the registered customer name/address is shown before payment. A short-lived signed verification token makes the purchase API refuse unverified payments.
-- **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, and each PIN is sold exactly once and revealed on the receipt.
+- **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, can carry the buyer's business name, and print as a branded recharge card; each PIN is sold exactly once and revealed on the receipt.
 - **Store**: curated deals that override normal plan pricing.
 - **Wallet**: reserved-account funding details, copyable account number, full ledger, transfers.
 - **Transactions**: filters, search, pagination and a printable receipt with token/PIN, provider status and refund notice.
