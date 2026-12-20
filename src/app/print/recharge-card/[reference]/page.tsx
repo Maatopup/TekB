@@ -6,6 +6,7 @@ import { getTransactionDetail } from '@/lib/services/purchase';
 import { ApiError } from '@/lib/api';
 import { PrintButton } from '@/components/print-button';
 import { RechargeCard } from '@/components/recharge-card';
+import { deriveFaceValueKobo } from '@/lib/pin-format';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Recharge card' };
@@ -30,6 +31,12 @@ export default async function RechargeCardPrintPage({ params }: { params: Promis
   const businessName =
     meta.businessName?.trim() || `${auth.user.firstName} ${auth.user.lastName}`.trim() || auth.tenant.name;
   const network = tx.network ?? 'MTN';
+  const productName = tx.planName ?? meta.productName ?? 'Recharge PIN';
+  const storedFaceValue = Number(meta.faceValue);
+  const faceValue =
+    Number.isFinite(storedFaceValue) && storedFaceValue > 0
+      ? storedFaceValue
+      : deriveFaceValueKobo(productName, tx.amount);
 
   return (
     <main className="min-h-screen bg-ink-100 px-4 py-8 print:min-h-0 print:bg-white print:p-0">
@@ -66,8 +73,8 @@ export default async function RechargeCardPrintPage({ params }: { params: Promis
           card={{
             businessName,
             network,
-            faceValue: Number(meta.faceValue ?? tx.amount),
-            productName: tx.planName ?? meta.productName ?? 'Recharge PIN',
+            faceValue,
+            productName,
             pin: tx.pin.pin,
             serial: tx.pin.serial,
             reference: tx.reference,

@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db';
 import { pinItems, transactions } from '@/db/schema';
 import { decrypt } from '@/lib/crypto';
+import { deriveFaceValueKobo } from '@/lib/pin-format';
 
 export interface PinCardRecord {
   reference: string;
@@ -56,12 +57,17 @@ export async function listPinCards(input: {
       faceValue?: number;
       productName?: string;
     };
+    const productName = meta.productName ?? transaction.planName ?? 'Recharge PIN';
+    const storedFaceValue = Number(meta.faceValue);
     cards.push({
       reference: transaction.reference,
       network: transaction.network ?? 'MTN',
-      faceValue: Number(meta.faceValue ?? transaction.amount),
+      faceValue:
+        Number.isFinite(storedFaceValue) && storedFaceValue > 0
+          ? storedFaceValue
+          : deriveFaceValueKobo(productName, transaction.amount),
       amount: transaction.amount,
-      productName: meta.productName ?? transaction.planName ?? 'Recharge PIN',
+      productName,
       businessName: meta.businessName?.trim() || null,
       pin,
       serial: item.serial,

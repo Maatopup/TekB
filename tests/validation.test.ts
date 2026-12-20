@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeNigerianPhone, toWhatsappId, transactionSchema, kycSubmitSchema } from '../src/lib/validation';
-import { groupPin } from '../src/lib/pin-format';
+import { deriveFaceValueKobo, groupPin } from '../src/lib/pin-format';
 
 test('normalizes Nigerian phone formats to local MSISDN', () => {
   assert.equal(normalizeNigerianPhone('08031234567'), '08031234567');
@@ -88,4 +88,10 @@ test('groups recharge PINs into readable blocks', () => {
   assert.equal(groupPin('2001-5003-0007'), '2001 5003 0007');
   assert.equal(groupPin('1234'), '1234');
   assert.equal(groupPin(''), '');
+});
+
+test('derives face value from legacy PIN product names', () => {
+  assert.equal(deriveFaceValueKobo('MTN ₦100 Recharge PIN', 9700), 10000);
+  assert.equal(deriveFaceValueKobo('Airtel NGN 1,000 top-up', 9600), 100000);
+  assert.equal(deriveFaceValueKobo('Recharge PIN', 9700), 9700);
 });
