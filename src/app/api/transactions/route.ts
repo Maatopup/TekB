@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth';
+import { isAdminRole } from '@/lib/constants';
 import { ApiError, ok, paginationParams, parseJson, requestIp, withApi } from '@/lib/api';
 import { transactionSchema } from '@/lib/validation';
 import { purchase, listTransactions } from '@/lib/services/purchase';
@@ -57,6 +58,9 @@ export const POST = withApi(async (request) => {
     pinProductId: body.pinProductId,
   });
 
+  const responseResult = { ...result };
+  if (!isAdminRole(auth.user.role)) delete responseResult.attempts;
+
   await writeAudit({
     tenantId: auth.tenant.id,
     actorId: auth.user.id,
@@ -67,5 +71,5 @@ export const POST = withApi(async (request) => {
     ip: requestIp(request),
   });
 
-  return ok({ result }, { status: 201 });
+  return ok({ result: responseResult }, { status: 201 });
 });

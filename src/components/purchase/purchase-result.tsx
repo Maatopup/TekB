@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Copy, RefreshCw, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Copy, XCircle } from 'lucide-react';
 import { Modal, Button, CopyButton } from '@/components/ui';
 import { api, formatNairaClient } from '@/lib/client';
 import { cn } from '@/lib/cn';
@@ -18,12 +18,6 @@ export interface PurchaseResultData {
   pins?: Array<{ serial: string; pin: string }>;
   token?: string;
   units?: string;
-  attempts?: Array<{
-    providerName?: string | null;
-    status: string;
-    message?: string | null;
-    latencyMs?: number;
-  }>;
 }
 
 interface LiveTransaction {
@@ -31,12 +25,6 @@ interface LiveTransaction {
   failureReason?: string | null;
   metaJson?: { token?: string; units?: string } | null;
   pin?: { serial: string; pin: string } | null;
-  attempts?: Array<{
-    providerName?: string | null;
-    status: string;
-    latencyMs?: number;
-    createdAt?: string;
-  }>;
 }
 
 export function PurchaseResultModal({
@@ -81,13 +69,6 @@ export function PurchaseResultModal({
                 token: tx.metaJson?.token ?? current.token,
                 units: tx.metaJson?.units ?? current.units,
                 pin: tx.pin ?? current.pin,
-                attempts: tx.attempts?.length
-                  ? tx.attempts.map((attempt) => ({
-                      providerName: attempt.providerName,
-                      status: attempt.status,
-                      latencyMs: attempt.latencyMs,
-                    }))
-                  : current.attempts,
               }
             : current,
         );
@@ -113,8 +94,6 @@ export function PurchaseResultModal({
   if (!live) return null;
   const success = live.status === 'SUCCESS';
   const processing = live.status === 'PROCESSING' || live.status === 'PENDING';
-  const attempts = live.attempts ?? [];
-  const showAttempts = attempts.length > 1 || attempts.some((attempt) => attempt.status !== 'SUCCESS');
 
   return (
     <Modal open={Boolean(live)} onClose={onClose} size="md">
@@ -151,54 +130,6 @@ export function PurchaseResultModal({
           </span>
           Live status — checking the provider every 2 seconds
         </p>
-      ) : null}
-
-      {showAttempts ? (
-        <div className="mt-4 rounded-xl border border-ink-200 bg-ink-50/70 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-ink-500">Provider attempts</p>
-            {attempts.length > 1 ? (
-              <span className="badge badge-info !text-[8.5px]">auto-switched</span>
-            ) : null}
-          </div>
-          <div className="mt-2 space-y-1.5">
-            {attempts.map((attempt, index) => (
-              <div key={`${attempt.providerName ?? 'provider'}-${index}`} className="flex items-center gap-2 text-[10.5px]">
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 shrink-0 rounded-full',
-                    attempt.status === 'SUCCESS'
-                      ? 'bg-emerald-500'
-                      : attempt.status === 'PENDING'
-                        ? 'bg-sky-500'
-                        : 'bg-rose-500',
-                  )}
-                />
-                <span className="min-w-0 flex-1 truncate font-semibold text-ink-800">
-                  {attempt.providerName ?? 'Provider'}
-                </span>
-                {attempt.latencyMs ? <span className="text-ink-400">{attempt.latencyMs}ms</span> : null}
-                <span
-                  className={cn(
-                    'font-bold uppercase tracking-wide',
-                    attempt.status === 'SUCCESS'
-                      ? 'text-emerald-700'
-                      : attempt.status === 'PENDING'
-                        ? 'text-sky-700'
-                        : 'text-rose-600',
-                  )}
-                >
-                  {attempt.status.toLowerCase()}
-                </span>
-              </div>
-            ))}
-          </div>
-          {attempts.some((attempt) => attempt.status !== 'SUCCESS' && attempt.status !== 'PENDING') ? (
-            <p className="mt-2 flex items-center gap-1 text-[9.5px] leading-relaxed text-ink-500">
-              <RefreshCw className="h-2.5 w-2.5" /> A failed provider is retried automatically on the next route.
-            </p>
-          ) : null}
-        </div>
       ) : null}
 
       {live.token ? (

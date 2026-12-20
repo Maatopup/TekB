@@ -87,7 +87,8 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 ### Platform engineering
 - **Multi-tenancy** by domain, subdomain, `/t/<slug>`, `?tenant=<slug>` or remembered cookie; every table carries `tenantId`.
 - **Provider failover** with priority order, per-attempt records, health states (`HEALTHY` → `DEGRADED` at 2 failures → `DOWN` at 5), and no provider removal during an incident. Definitive API failures — including HTTP 200 responses carrying `status: failed`, error wording, or `success: false` — immediately move to the next provider.
-- **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload.
+- **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload. Customers see a clean status; provider-by-provider routing stays in the admin console.
+- **Staff alerts**: selling a PIN from uploaded inventory and every automatic provider retry create in-app notifications for active admins/staff, including customer, amount, reference, failure reason and remaining stock.
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
 - **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
 - **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import nodemailer from 'nodemailer';
 import webpush from 'web-push';
 import { db, withTransaction } from '@/db';
@@ -229,6 +229,46 @@ export async function notify(input: NotifyInput): Promise<void> {
     );
   } catch (error) {
     console.error('[notifications] dispatch failed', (error as Error).message);
+  }
+}
+
+/**
+ * Sends an in-app operational alert to every active staff member of a tenant.
+ * Used for inventory sales and provider failovers that need human awareness.
+ */
+export async function notifyAdmins(input: {
+  tenantId: string;
+  event: NotificationEvent | string;
+  title: string;
+  body: string;
+  metadata?: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    const staff = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.tenantId, input.tenantId),
+          inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'STAFF']),
+          eq(users.status, 'ACTIVE'),
+        ),
+      );
+    await Promise.allSettled(
+      staff.map((member) =>
+        notify({
+          tenantId: input.tenantId,
+          userId: member.id,
+          event: input.event,
+          title: input.title,
+          body: input.body,
+          channels: ['IN_APP'],
+          metadata: input.metadata,
+        }),
+      ),
+    );
+  } catch (error) {
+    console.error('[notifications] admin alert failed', (error as Error).message);
   }
 }
 

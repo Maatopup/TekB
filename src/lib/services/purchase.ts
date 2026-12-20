@@ -17,9 +17,10 @@ import { ApiError } from '@/lib/api';
 import { generateReference } from '@/lib/crypto';
 import { getAdapter } from '@/lib/providers';
 import type { ProviderResult, PurchaseInput, Tenant, User } from '@/lib/types';
-import type { ServiceType } from '@/lib/constants';
+import { NOTIFICATION_EVENTS, type ServiceType } from '@/lib/constants';
 import { normalizeNigerianPhone } from '@/lib/validation';
-import { notifyTransaction } from '@/lib/notifications';
+import { notifyAdmins, notifyTransaction } from '@/lib/notifications';
+import { formatNaira } from '@/lib/money';
 import { getProviderRoutes, recordProviderHealth } from './routing';
 import { verifyVerificationToken } from './verification-token';
 import { debitWalletTx, creditWalletTx } from './wallet';
@@ -463,13 +464,38 @@ export async function purchase(
     });
 
     await afterSuccess(tenant, user, created.id, reference, prepared, null);
+
+    const [remaining] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(pinItems)
+      .where(
+        and(
+          eq(pinItems.tenantId, tenant.id),
+          eq(pinItems.productId, prepared.pinProduct.id),
+          eq(pinItems.status, 'AVAILABLE'),
+        ),
+      );
+    await notifyAdmins({
+      tenantId: tenant.id,
+      event: NOTIFICATION_EVENTS.PIN_SOLD,
+      title: `PIN sold from inventory: ${prepared.planName ?? prepared.pinProduct.name}`,
+      body: `${user.firstName} ${user.lastName} bought ${prepared.planName ?? prepared.pinProduct.name}.\nAmount: ${formatNaira(prepared.amountKobo)}\nReference: ${reference}\nRemaining stock: ${Number(remaining?.count ?? 0)}`,
+      metadata: {
+        reference,
+        productId: prepared.pinProduct.id,
+        amountKobo: prepared.amountKobo,
+        remainingStock: Number(remaining?.count ?? 0),
+        customerId: user.id,
+      },
+    });
+
     return {
       transactionId: created.id,
       reference,
       status: 'SUCCESS',
       amountKobo: prepared.amountKobo,
       service: prepared.service,
-      message: 'PIN purchased successfully',
+      message: 'PIN delivered successfully. Save it now — it cannot be re-issued.',
       pin,
       providerName: 'Inventory',
       attempts: [],
@@ -558,6 +584,24 @@ export async function purchase(
       message: result.message,
       latencyMs: result.latencyMs ?? 0,
     });
+
+    const previousAttempt = attemptLog[attemptLog.length - 2];
+    if (previousAttempt?.status === 'FAILED') {
+      await notifyAdmins({
+        tenantId: tenant.id,
+        event: NOTIFICATION_EVENTS.PROVIDER_RETRY,
+        title: `Order retried with ${route.provider.name}`,
+        body: `${prepared.service} · ${prepared.recipient}\nAmount: ${formatNaira(prepared.amountKobo)}\nReference: ${reference}\n${previousAttempt.providerName} failed: ${previousAttempt.message ?? 'no details provided'}\nNow trying: ${route.provider.name} (attempt ${attemptLog.length} of ${Math.min(routes.length, MAX_ATTEMPTS)})`,
+        metadata: {
+          reference,
+          service: prepared.service,
+          fromProvider: previousAttempt.providerName,
+          toProvider: route.provider.name,
+          attempt: attemptLog.length,
+          customerId: user.id,
+        },
+      });
+    }
 
     await withTransaction(async (tx) => {
       await tx.insert(transactionAttempts).values({
@@ -1019,22 +1063,16 @@ export async function getTransactionDetail(tenantId: string, userId: string, idO
   if (!row) throw new ApiError(404, 'Transaction not found', 'not_found');
   if (!isAdmin && row.userId !== userId) throw new ApiError(403, 'You cannot view this transaction', 'forbidden');
 
-  const attemptRows = await db
-    .select({ attempt: transactionAttempts, providerName: providers.name })
-    .from(transactionAttempts)
-    .leftJoin(providers, eq(providers.id, transactionAttempts.providerId))
-    .where(eq(transactionAttempts.transactionId, row.id))
-    .orderBy(desc(transactionAttempts.createdAt));
-
-  const attempts: TransactionAttemptView[] = isAdmin
-    ? attemptRows.map(({ attempt, providerName }) => ({ ...attempt, providerName }))
-    : attemptRows.map(({ attempt, providerName }) => ({
-        id: attempt.id,
-        status: attempt.status,
-        providerName,
-        latencyMs: attempt.latencyMs,
-        createdAt: attempt.createdAt,
-      }));
+  let attempts: TransactionAttemptView[] = [];
+  if (isAdmin) {
+    const attemptRows = await db
+      .select({ attempt: transactionAttempts, providerName: providers.name })
+      .from(transactionAttempts)
+      .leftJoin(providers, eq(providers.id, transactionAttempts.providerId))
+      .where(eq(transactionAttempts.transactionId, row.id))
+      .orderBy(desc(transactionAttempts.createdAt));
+    attempts = attemptRows.map(({ attempt, providerName }) => ({ ...attempt, providerName }));
+  }
 
   let pin: { serial: string; pin: string } | null = null;
   if (row.pinItemId) {

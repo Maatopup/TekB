@@ -148,6 +148,8 @@ export const NOTIFICATION_EVENTS = {
   COMMISSION_EARNED: 'commission.earned',
   COMMISSION_PAID: 'commission.paid',
   PIN_LOW_STOCK: 'inventory.low_stock',
+  PIN_SOLD: 'inventory.pin_sold',
+  PROVIDER_RETRY: 'provider.retry',
   LOGIN_NEW_DEVICE: 'security.login',
   ADMIN_BROADCAST: 'admin.broadcast',
 } as const;
