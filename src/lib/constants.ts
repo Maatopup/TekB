@@ -57,6 +57,16 @@ export const SERVICE_META: Record<
   },
 };
 
+export const DATA_PLAN_TYPES = ['SME', 'CG', 'GIFTING', 'DATA SHARE'] as const;
+export type DataPlanType = (typeof DATA_PLAN_TYPES)[number];
+
+export const DATA_PLAN_TYPE_META: Record<DataPlanType, { label: string; description: string }> = {
+  SME: { label: 'SME', description: 'Standard SME data bundles' },
+  CG: { label: 'CG', description: 'Corporate gifting bundles' },
+  GIFTING: { label: 'Gifting', description: 'Gifting bundles for another number' },
+  'DATA SHARE': { label: 'Data Share', description: 'Shareable data bundles' },
+};
+
 export const NETWORKS = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'] as const;
 export type Network = (typeof NETWORKS)[number];
 

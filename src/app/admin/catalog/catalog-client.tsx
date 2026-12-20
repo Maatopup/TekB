@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Archive, Layers, Pencil, Plus, Search, Tv, Wifi, Zap } from 'lucide-react';
 import { api, ApiClientError, formatNairaClient } from '@/lib/client';
-import { NETWORKS, NETWORK_META } from '@/lib/constants';
+import { DATA_PLAN_TYPE_META, DATA_PLAN_TYPES, NETWORKS, NETWORK_META } from '@/lib/constants';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import { useToast } from '@/components/toast';
@@ -21,6 +21,7 @@ interface Plan {
   isActive: boolean;
   sortOrder: number;
   providerCodesJson: Record<string, string> | null;
+  metadataJson: Record<string, unknown> | null;
 }
 
 interface Biller {
@@ -47,7 +48,20 @@ export function CatalogClient() {
   const [error, setError] = useState<string | null>(null);
   const [planModal, setPlanModal] = useState<Plan | 'new' | null>(null);
   const [billerModal, setBillerModal] = useState<Biller | 'new' | null>(null);
-  const [planForm, setPlanForm] = useState({ service: 'DATA', network: 'MTN', code: '', name: '', size: '', validity: '', price: '', costPrice: '', providerCode: '' });
+  const [planForm, setPlanForm] = useState({
+    service: 'DATA',
+    network: 'MTN',
+    code: '',
+    name: '',
+    size: '',
+    validity: '',
+    price: '',
+    costPrice: '',
+    providerCode: '',
+    dataType: 'SME',
+    shortName: '',
+    meterTypes: 'PREPAID,POSTPAID',
+  });
   const [billerForm, setBillerForm] = useState({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
 
   const load = useCallback(async () => {
@@ -70,7 +84,13 @@ export function CatalogClient() {
       if (serviceFilter && plan.service !== serviceFilter) return false;
       if (!query.trim()) return true;
       const q = query.toLowerCase();
-      return plan.name.toLowerCase().includes(q) || plan.code.toLowerCase().includes(q) || plan.network.toLowerCase().includes(q);
+      const category = typeof plan.metadataJson?.category === 'string' ? plan.metadataJson.category : '';
+      return (
+        plan.name.toLowerCase().includes(q) ||
+        plan.code.toLowerCase().includes(q) ||
+        plan.network.toLowerCase().includes(q) ||
+        category.toLowerCase().includes(q)
+      );
     }),
     [plans, query, serviceFilter],
   );
@@ -89,7 +109,20 @@ export function CatalogClient() {
     setError(null);
     setPlanModal(plan);
     if (plan === 'new') {
-      setPlanForm({ service: 'DATA', network: 'MTN', code: '', name: '', size: '', validity: '30 days', price: '', costPrice: '', providerCode: '' });
+      setPlanForm({
+        service: 'DATA',
+        network: 'MTN',
+        code: '',
+        name: '',
+        size: '',
+        validity: '30 days',
+        price: '',
+        costPrice: '',
+        providerCode: '',
+        dataType: 'SME',
+        shortName: '',
+        meterTypes: 'PREPAID,POSTPAID',
+      });
     } else {
       setPlanForm({
         service: plan.service,
@@ -101,25 +134,63 @@ export function CatalogClient() {
         price: (plan.price / 100).toFixed(2),
         costPrice: ((plan.costPrice ?? 0) / 100).toFixed(2),
         providerCode: plan.providerCodesJson && Object.values(plan.providerCodesJson)[0] ? Object.values(plan.providerCodesJson)[0] : '',
+        dataType: typeof plan.metadataJson?.category === 'string' ? plan.metadataJson.category : 'SME',
+        shortName: '',
+        meterTypes: 'PREPAID,POSTPAID',
       });
     }
   }
 
   async function savePlan() {
     if (planModal === null) return;
-    setBusy(true);
     setError(null);
+
+    if (!planForm.code.trim() || !planForm.name.trim()) {
+      setError(planForm.service === 'ELECTRICITY' ? 'Enter the disco code and name' : 'Enter the plan code and display name');
+      return;
+    }
+
+    setBusy(true);
     try {
+      if (planForm.service === 'ELECTRICITY') {
+        // Electricity is provider-based, not plan-based. Saving from here keeps
+        // the workflow in one place and registers the disco under Billers.
+        await api('/api/admin/catalog', {
+          method: 'POST',
+          json: {
+            resource: 'biller',
+            data: {
+              service: 'ELECTRICITY',
+              code: planForm.code,
+              name: planForm.name,
+              shortName: planForm.shortName || undefined,
+              meterTypes: planForm.meterTypes
+                .split(',')
+                .map((value) => value.trim().toUpperCase())
+                .filter(Boolean),
+              providerCodes: planForm.providerCode ? { primary: planForm.providerCode } : {},
+              requiresValidation: true,
+            },
+          },
+        });
+        toast({ title: 'Electricity provider added', description: 'Find it under the Billers tab.', tone: 'success' });
+        setPlanModal(null);
+        setTab('billers');
+        void load();
+        return;
+      }
+
       const payload = {
         service: planForm.service,
         network: planForm.network,
-        code: planForm.code,
-        name: planForm.name,
+        code: planForm.code.trim(),
+        name: planForm.name.trim(),
         size: planForm.size || undefined,
         validity: planForm.validity || undefined,
         price: Math.round(Number(planForm.price || 0) * 100),
         costPrice: Math.round(Number(planForm.costPrice || 0) * 100),
         providerCodes: planForm.providerCode ? { primary: planForm.providerCode } : {},
+        ...(planForm.service === 'DATA' ? { category: planForm.dataType } : {}),
       };
       if (planModal === 'new') {
         await api('/api/admin/catalog', { method: 'POST', json: { resource: 'plan', data: payload } });
@@ -235,7 +306,14 @@ export function CatalogClient() {
                   <tr key={plan.id}>
                     <td>
                       <p className="font-semibold text-ink-900">{plan.name}</p>
-                      <p className="text-[10px] text-ink-400">{plan.code} · {plan.validity ?? '—'}</p>
+                      <p className="text-[10px] text-ink-400">
+                        {plan.code} · {plan.validity ?? '—'}
+                        {typeof plan.metadataJson?.category === 'string' ? (
+                          <span className="ml-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-700">
+                            {plan.metadataJson.category}
+                          </span>
+                        ) : null}
+                      </p>
                     </td>
                     <td className="text-[11.5px]">{plan.network}</td>
                     <td className="whitespace-nowrap font-semibold">{formatNairaClient(plan.price)}</td>
@@ -287,36 +365,102 @@ export function CatalogClient() {
       <Modal
         open={planModal !== null}
         onClose={() => setPlanModal(null)}
-        title={planModal === 'new' ? 'Add plan' : 'Edit plan'}
-        description="Prices are in naira — provider costs determine your margin."
-        footer={<><Button variant="outline" onClick={() => setPlanModal(null)} disabled={busy}>Cancel</Button><Button onClick={savePlan} loading={busy}>Save plan</Button></>}
+        title={
+          planForm.service === 'ELECTRICITY'
+            ? 'Add electricity provider'
+            : planModal === 'new'
+              ? 'Add plan'
+              : 'Edit plan'
+        }
+        description={
+          planForm.service === 'ELECTRICITY'
+            ? 'Electricity uses discos rather than bundles. This saves the provider under Billers so it appears on the electricity page.'
+            : 'Prices are in naira — provider costs determine your margin.'
+        }
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPlanModal(null)} disabled={busy}>Cancel</Button>
+            <Button onClick={savePlan} loading={busy}>
+              {planForm.service === 'ELECTRICITY' ? 'Save electricity provider' : 'Save plan'}
+            </Button>
+          </>
+        }
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Service" htmlFor="pl-service">
-            <Select id="pl-service" value={planForm.service} onChange={(e) => setPlanForm({ ...planForm, service: e.target.value })}>
+          <Field label="Service" htmlFor="pl-service" className="sm:col-span-2">
+            <Select
+              id="pl-service"
+              value={planForm.service}
+              disabled={planModal !== 'new'}
+              onChange={(e) => {
+                const service = e.target.value;
+                setPlanForm({
+                  ...planForm,
+                  service,
+                  network: service === 'DATA' || service === 'AIRTIME' ? 'MTN' : '',
+                });
+              }}
+            >
               <option value="DATA">Data</option>
               <option value="AIRTIME">Airtime</option>
               <option value="CABLE">Cable TV</option>
+              <option value="ELECTRICITY">Electricity</option>
             </Select>
           </Field>
-          <Field label={planForm.service === 'CABLE' ? 'Provider code' : 'Network'} htmlFor="pl-network">
-            {planForm.service === 'CABLE' ? (
-              <Input id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value.toUpperCase() })} placeholder="DSTV" />
-            ) : (
-              <Select id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value })}>
-                {NETWORKS.map((network) => <option key={network} value={network}>{NETWORK_META[network].label}</option>)}
-              </Select>
-            )}
-          </Field>
-          <Field label="Plan code" htmlFor="pl-code"><Input id="pl-code" value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value.toUpperCase() })} placeholder="MTN-1GB-30D" /></Field>
-          <Field label="Display name" htmlFor="pl-name"><Input id="pl-name" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="1GB · 30 days" /></Field>
-          <Field label="Size" htmlFor="pl-size"><Input id="pl-size" value={planForm.size} onChange={(e) => setPlanForm({ ...planForm, size: e.target.value })} placeholder="1GB" /></Field>
-          <Field label="Validity" htmlFor="pl-validity"><Input id="pl-validity" value={planForm.validity} onChange={(e) => setPlanForm({ ...planForm, validity: e.target.value })} placeholder="30 days" /></Field>
-          <Field label="Selling price (₦)" htmlFor="pl-price"><Input id="pl-price" inputMode="decimal" value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} /></Field>
-          <Field label="Provider cost (₦)" htmlFor="pl-cost"><Input id="pl-cost" inputMode="decimal" value={planForm.costPrice} onChange={(e) => setPlanForm({ ...planForm, costPrice: e.target.value })} /></Field>
-          <Field label="Provider plan ID" htmlFor="pl-pcode" hint="Optional — used when calling the provider" className="sm:col-span-2">
-            <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} />
-          </Field>
+
+          {planForm.service === 'ELECTRICITY' ? (
+            <>
+              <Field label="Disco code" htmlFor="pl-code" hint="e.g. IKEDC">
+                <Input id="pl-code" value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value.toUpperCase() })} placeholder="IKEDC" />
+              </Field>
+              <Field label="Display name" htmlFor="pl-name">
+                <Input id="pl-name" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="Ikeja Electric" />
+              </Field>
+              <Field label="Short name" htmlFor="pl-short">
+                <Input id="pl-short" value={planForm.shortName} onChange={(e) => setPlanForm({ ...planForm, shortName: e.target.value })} placeholder="Ikeja" />
+              </Field>
+              <Field label="Meter types" htmlFor="pl-meter" hint="Comma separated">
+                <Input id="pl-meter" value={planForm.meterTypes} onChange={(e) => setPlanForm({ ...planForm, meterTypes: e.target.value })} placeholder="PREPAID,POSTPAID" />
+              </Field>
+              <Field label="Provider biller ID" htmlFor="pl-pcode" hint="The disco ID from your provider dashboard" className="sm:col-span-2">
+                <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} placeholder="e.g. 2" />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label={planForm.service === 'CABLE' ? 'Provider code' : 'Network'} htmlFor="pl-network">
+                {planForm.service === 'CABLE' ? (
+                  <Input id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value.toUpperCase() })} placeholder="DSTV" />
+                ) : (
+                  <Select id="pl-network" value={planForm.network} onChange={(e) => setPlanForm({ ...planForm, network: e.target.value })}>
+                    {NETWORKS.map((network) => <option key={network} value={network}>{NETWORK_META[network].label}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Plan code" htmlFor="pl-code">
+                <Input id="pl-code" value={planForm.code} onChange={(e) => setPlanForm({ ...planForm, code: e.target.value.toUpperCase() })} placeholder="MTN-1GB-30D" />
+              </Field>
+              <Field label="Display name" htmlFor="pl-name">
+                <Input id="pl-name" value={planForm.name} onChange={(e) => setPlanForm({ ...planForm, name: e.target.value })} placeholder="1GB · 30 days" />
+              </Field>
+              {planForm.service === 'DATA' ? (
+                <Field label="Data type" htmlFor="pl-datatype" hint="Shown as a category on the Buy Data page">
+                  <Select id="pl-datatype" value={planForm.dataType} onChange={(e) => setPlanForm({ ...planForm, dataType: e.target.value })}>
+                    {DATA_PLAN_TYPES.map((type) => (
+                      <option key={type} value={type}>{DATA_PLAN_TYPE_META[type].label}</option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              <Field label="Size" htmlFor="pl-size"><Input id="pl-size" value={planForm.size} onChange={(e) => setPlanForm({ ...planForm, size: e.target.value })} placeholder="1GB" /></Field>
+              <Field label="Validity" htmlFor="pl-validity"><Input id="pl-validity" value={planForm.validity} onChange={(e) => setPlanForm({ ...planForm, validity: e.target.value })} placeholder="30 days" /></Field>
+              <Field label="Selling price (₦)" htmlFor="pl-price"><Input id="pl-price" inputMode="decimal" value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} /></Field>
+              <Field label="Provider cost (₦)" htmlFor="pl-cost"><Input id="pl-cost" inputMode="decimal" value={planForm.costPrice} onChange={(e) => setPlanForm({ ...planForm, costPrice: e.target.value })} /></Field>
+              <Field label="Provider plan ID" htmlFor="pl-pcode" hint="Optional — used when calling the provider" className="sm:col-span-2">
+                <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} />
+              </Field>
+            </>
+          )}
         </div>
         {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
       </Modal>

@@ -3,7 +3,7 @@ import { db, withTransaction } from '@/db';
 import { billers, plans } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
-import { planSchema } from '@/lib/validation';
+import { planPatchSchema, planSchema } from '@/lib/validation';
 import { z } from 'zod';
 import { NETWORKS, SERVICES } from '@/lib/constants';
 
@@ -27,7 +27,7 @@ const mutationSchema = z.discriminatedUnion('resource', [
 ]);
 
 const updateSchema = z.discriminatedUnion('resource', [
-  z.object({ resource: z.literal('plan'), id: z.string().min(1), data: planSchema.partial() }),
+  z.object({ resource: z.literal('plan'), id: z.string().min(1), data: planPatchSchema }),
   z.object({ resource: z.literal('biller'), id: z.string().min(1), data: billerSchema.partial() }),
 ]);
 
@@ -66,6 +66,7 @@ export const POST = withApi(async (request) => {
           price: data.price,
           costPrice: data.costPrice ?? 0,
           providerCodesJson: data.providerCodes ?? {},
+          metadataJson: data.category ? { category: data.category } : null,
           isActive: data.isActive ?? true,
           sortOrder: data.sortOrder ?? 0,
         })
@@ -117,6 +118,9 @@ export const PATCH = withApi(async (request) => {
           price: data.price ?? existing.price,
           costPrice: data.costPrice ?? existing.costPrice,
           providerCodesJson: data.providerCodes ?? existing.providerCodesJson,
+          metadataJson: data.category
+            ? { ...(existing.metadataJson ?? {}), category: data.category }
+            : existing.metadataJson,
           isActive: data.isActive ?? existing.isActive,
           sortOrder: data.sortOrder ?? existing.sortOrder,
           updatedAt: new Date(),

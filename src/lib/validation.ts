@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NETWORKS, SERVICES } from './constants';
+import { DATA_PLAN_TYPES, NETWORKS, SERVICES } from './constants';
 
 export const passwordSchema = z
   .string()
@@ -117,18 +117,47 @@ export const providerServiceSchema = z.object({
   priority: z.coerce.number().int().min(1).max(999),
 });
 
-export const planSchema = z.object({
+const planBaseSchema = z.object({
   service: z.enum(['DATA', 'AIRTIME', 'CABLE']).default('DATA'),
-  network: z.enum(NETWORKS),
+  // Cable TV providers (DSTV, GOTV, STARTIMES) are not mobile networks.
+  network: z.string().trim().min(1).max(60),
   code: z.string().trim().min(2).max(60),
   name: z.string().trim().min(2).max(120),
   size: z.string().trim().max(40).optional(),
   validity: z.string().trim().max(60).optional(),
   price: z.coerce.number().int().min(0),
   costPrice: z.coerce.number().int().min(0).optional(),
+  category: z.enum(DATA_PLAN_TYPES).optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().optional(),
   providerCodes: z.record(z.string(), z.string()).optional(),
+});
+
+export const planSchema = planBaseSchema.superRefine((value, ctx) => {
+  if (
+    (value.service === 'DATA' || value.service === 'AIRTIME') &&
+    !(NETWORKS as readonly string[]).includes(value.network)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['network'],
+      message: `Network must be one of ${NETWORKS.join(', ')}`,
+    });
+  }
+});
+
+export const planPatchSchema = planBaseSchema.partial().superRefine((value, ctx) => {
+  if (
+    (value.service === 'DATA' || value.service === 'AIRTIME') &&
+    value.network &&
+    !(NETWORKS as readonly string[]).includes(value.network)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['network'],
+      message: `Network must be one of ${NETWORKS.join(', ')}`,
+    });
+  }
 });
 
 export const pinProductSchema = z.object({

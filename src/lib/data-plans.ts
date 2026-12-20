@@ -29,8 +29,9 @@ function categoryPrefix(plan: DataPlanLike): string {
   const meta = plan.metadata ?? {};
   const explicit = typeof meta.category === 'string' ? meta.category : typeof meta.planType === 'string' ? meta.planType : '';
   const source = `${explicit} ${plan.name} ${plan.code}`.toLowerCase();
+  if (/data[\s_-]*share|shareable/.test(source)) return 'DATA SHARE';
   if (source.includes('gift')) return 'GIFTING';
-  if (source.includes('corporate')) return 'CORPORATE';
+  if (/\bcg\b|corporate/.test(source)) return 'CG';
   if (source.includes('sme')) return 'SME';
   return 'SME';
 }

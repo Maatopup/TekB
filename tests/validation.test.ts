@@ -33,3 +33,34 @@ test('KYC requires an 11 digit BVN/NIN', () => {
   assert.equal(kycSubmitSchema.safeParse({ idType: 'BVN', idNumber: '12345678901', fullName: 'Ada Okafor' }).success, true);
   assert.equal(kycSubmitSchema.safeParse({ idType: 'BVN', idNumber: '123', fullName: 'Ada Okafor' }).success, false);
 });
+
+test('plan schema allows cable provider codes and data types', async () => {
+  const { planSchema } = await import('../src/lib/validation');
+  const cable = planSchema.safeParse({
+    service: 'CABLE',
+    network: 'DSTV',
+    code: 'DSTV-COMPACT',
+    name: 'DSTV Compact',
+    price: 1200000,
+  });
+  assert.equal(cable.success, true);
+
+  const data = planSchema.safeParse({
+    service: 'DATA',
+    network: 'MTN',
+    code: 'MTN-CG-1GB',
+    name: 'MTN CG 1GB',
+    price: 70000,
+    category: 'CG',
+  });
+  assert.equal(data.success, true);
+
+  const wrongNetwork = planSchema.safeParse({
+    service: 'DATA',
+    network: 'DSTV',
+    code: 'BAD',
+    name: 'Bad plan',
+    price: 100,
+  });
+  assert.equal(wrongNetwork.success, false);
+});
