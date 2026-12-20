@@ -83,7 +83,7 @@ export const POST = withApi(async (request) => {
           ? encryptJson(body.credentials)
           : null,
         configJson: config,
-        secretsLastFour: body.credentials?.apiKey?.slice(-4) ?? body.credentials?.token?.slice(-4) ?? null,
+        secretsLastFour: body.credentials?.username?.slice(-4) ?? body.credentials?.apiKey?.slice(-4) ?? body.credentials?.token?.slice(-4) ?? null,
       })
       .returning();
 

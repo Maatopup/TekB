@@ -36,6 +36,43 @@ test('Maatopup sends the API key verbatim in the Authorization header', () => {
   assert.equal(headers.authorization, undefined);
 });
 
+test('TekB Hub asks for a username and password', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.tekbhub;
+  assert.deepEqual(fields.map((field) => field.key), ['username', 'password']);
+});
+
+test('TekB Hub sends Base64(username:password) verbatim in Authorization', () => {
+  const config = defaultProviderConfig('tekbhub');
+  assert.equal(config.authType, 'basic-token');
+  const headers = buildAuthHeaders(
+    { username: 'merchant@example.com', password: 's3cret-pass' },
+    config as Record<string, unknown>,
+  );
+  assert.equal(
+    headers.Authorization,
+    Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64'),
+  );
+});
+
+test('TekB Hub accepts a pre-generated legacy token without re-encoding it', () => {
+  const headers = buildAuthHeaders(
+    { token: 'cHJlLWVuY29kZWQ6dG9rZW4=' },
+    defaultProviderConfig('tekbhub') as Record<string, unknown>,
+  );
+  assert.equal(headers.Authorization, 'cHJlLWVuY29kZWQ6dG9rZW4=');
+});
+
+test('standard Basic authentication is available when a provider requires it', () => {
+  const headers = buildAuthHeaders(
+    { username: 'api-user', password: 'api-pass' },
+    { authType: 'basic' },
+  );
+  assert.equal(
+    headers.Authorization,
+    `Basic ${Buffer.from('api-user:api-pass', 'utf8').toString('base64')}`,
+  );
+});
+
 test('Maatopup data requests use the documented field names', () => {
   const config = defaultProviderConfig('maatopup');
   const body = buildRequestBody(maatopupRequest('DATA'), config as Record<string, unknown>);

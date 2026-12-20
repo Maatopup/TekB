@@ -76,7 +76,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - Customers: search, wallet credit/debit, KYC verification, role, suspend/activate, password reset.
 - KYC review with on-demand, audited ID reveal.
 - Funding/payment log + manual credits with a customer search.
-- **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic / sandbox, encrypted credentials, connection tests, health, and per-service priority/failover matrix.
+- **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic / sandbox, encrypted credentials, connection tests, health, and per-service priority/failover matrix. TekB Hub uses its documented Base64 `username:password` Authorization token (standard HTTP Basic is also selectable per provider).
 - Plans & billers: pricing, cost, margin, activation and archive.
 - PIN inventory: products, encrypted bulk upload, batches and low-stock alerts.
 - Storefront deals, referral rules, support contacts, notification log + broadcasts.

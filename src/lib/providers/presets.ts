@@ -43,7 +43,8 @@ const commonMappings: ProviderConfig['mappings'] = {
  * Vendor docs are behind a login, so the endpoint paths/field names below are
  * editable defaults: open Admin → API Providers, edit the provider and paste
  * the exact endpoint + field mapping from your vendor dashboard. The adapter
- * handles bearer tokens, API-key headers, header pairs and JSON field mapping.
+ * handles bearer tokens, API-key headers, header pairs, Basic/Base64
+ * username:password tokens and JSON field mapping.
  */
 export function defaultProviderConfig(adapterKey: string): ProviderConfig {
   switch (adapterKey) {
@@ -142,7 +143,10 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
     default:
       return {
         baseUrl: 'https://tekbhub.com',
-        authType: 'bearer',
+        // TekB Hub authenticates every request with the Base64-encoded
+        // `username:password` string in the Authorization header. The value is
+        // sent verbatim (no Bearer/Basic prefix), exactly as documented.
+        authType: 'basic-token',
         timeoutMs: 20000,
         endpoints: { ...commonEndpoints },
         verifyEndpoint: '/api/v1/verify-customer',
@@ -156,8 +160,8 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
 
 export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; label: string; hint?: string }>> = {
   tekbhub: [
-    { key: 'token', label: 'API token', hint: 'Found in your TekB Hub dashboard → API settings' },
-    { key: 'apiKey', label: 'API key (if required)' },
+    { key: 'username', label: 'API username', hint: 'Found in your TekB Hub dashboard → API credentials' },
+    { key: 'password', label: 'API password', hint: 'Combined with the username and Base64-encoded as the Authorization token' },
   ],
   maatopup: [
     {

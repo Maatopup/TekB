@@ -164,7 +164,7 @@ export const PROVIDER_PRESETS = [
     name: 'TekB Hub',
     docsUrl: 'https://tekbhub.com/user/api-docs',
     kind: 'VTU',
-    authType: 'bearer' as const,
+    authType: 'basic-token' as const,
     description: 'TekB Hub VTU API — data, airtime, bills and PINs.',
   },
   {

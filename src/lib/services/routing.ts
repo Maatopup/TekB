@@ -36,7 +36,7 @@ export async function getProviderRoutes(tenantId: string, service: ServiceType):
     if (!adapter || !adapter.supports(service)) continue;
     const credentials = decryptJson<Record<string, string>>(row.provider.credentialsEncrypted, {});
     if (NEEDS_CREDENTIALS.has(row.provider.adapterKey)) {
-      const usable = credentials.token || credentials.apiKey || credentials.publicKey;
+      const usable = credentials.token || credentials.apiKey || credentials.publicKey || (credentials.username && credentials.password);
       if (!usable) continue;
     }
     routes.push({

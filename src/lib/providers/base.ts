@@ -258,8 +258,27 @@ export function buildAuthHeaders(
       ? credentials.apiKey ?? credentials.token ?? credentials.publicKey ?? ''
       : credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
   const secret = credentials.apiSecret ?? credentials.secret ?? credentials.privateKey ?? '';
+  const username = credentials.username ?? credentials.email ?? '';
+  const password = credentials.password ?? credentials.apiSecret ?? credentials.secret ?? '';
+  // Some providers (TekB Hub included) use the Base64 of `username:password`
+  // as the Authorization value instead of a pre-issued API key. A legacy
+  // `token` may already contain that encoded value, so pass it through.
+  const basicToken =
+    !username && !password && token
+      ? token
+      : Buffer.from(`${username}:${password}`, 'utf8').toString('base64');
 
   switch (authType) {
+    case 'basic': {
+      const prefix = typeof config.basicAuthPrefix === 'string' ? config.basicAuthPrefix : 'Basic';
+      headers[(config.authHeader as string) ?? 'Authorization'] = prefix ? `${prefix} ${basicToken}` : basicToken;
+      break;
+    }
+    case 'basic-token': {
+      const prefix = typeof config.basicAuthPrefix === 'string' ? config.basicAuthPrefix : '';
+      headers[(config.authHeader as string) ?? 'Authorization'] = prefix ? `${prefix} ${basicToken}` : basicToken;
+      break;
+    }
     case 'api-key':
       headers[(config.apiKeyHeader as string) ?? 'x-api-key'] = token;
       break;
