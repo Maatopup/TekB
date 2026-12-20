@@ -262,6 +262,7 @@ Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **pe
 
 ## 10. Deployment notes
 
+- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 22.13+, startup file `server.js`, and keep the application root outside `public_html`.
 - The app is a standard Next.js server app (`npm run build && npm start`). Use a persistent disk for SQLite, or point the data layer at a managed database before scaling horizontally.
 - Schedule `POST /api/cron/reconcile` every minute with `Authorization: Bearer $CRON_SECRET` (or use a platform cron) so pending orders settle/refund.
 - Put a TLS-terminating proxy in front; forward `Host` and `X-Forwarded-Host` unchanged so tenant resolution works.

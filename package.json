@@ -2,6 +2,9 @@
   "name": "tekb-vtu-saas",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "description": "TekB \u2014 multi-tenant Nigerian VTU platform (web + Android + WhatsApp)",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
