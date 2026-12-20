@@ -14,7 +14,6 @@ export function KycForm({ defaultName, rejected }: { defaultName: string; reject
   const [idNumber, setIdNumber] = useState('');
   const [fullName, setFullName] = useState(defaultName);
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [documentUrl, setDocumentUrl] = useState('');
   const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +39,6 @@ export function KycForm({ defaultName, rejected }: { defaultName: string; reject
           idNumber,
           fullName: fullName.trim(),
           dateOfBirth: dateOfBirth || undefined,
-          documentUrl: documentUrl.trim() || undefined,
         },
       });
       setDone(true);
@@ -115,14 +113,9 @@ export function KycForm({ defaultName, rejected }: { defaultName: string; reject
         <Input id="fullName" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Amina Ibrahim Musa" />
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Date of birth" htmlFor="dob" hint="Optional but speeds up review">
-          <Input id="dob" type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} />
-        </Field>
-        <Field label="Document upload link" htmlFor="doc" hint="Optional image or PDF link">
-          <Input id="doc" type="url" placeholder="https://…" value={documentUrl} onChange={(event) => setDocumentUrl(event.target.value)} />
-        </Field>
-      </div>
+      <Field label="Date of birth" htmlFor="dob" hint="Optional but speeds up review">
+        <Input id="dob" type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} />
+      </Field>
 
       {error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">{error}</p> : null}
 
