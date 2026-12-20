@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Palette, Save, ShieldAlert } from 'lucide-react';
+import { Check, ImageIcon, Palette, Save, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { Button, Field, Input, Select } from '@/components/ui';
 import { useToast } from '@/components/toast';
@@ -13,6 +13,7 @@ export interface TenantSettingsView {
   description: string | null;
   primaryColor: string;
   accentColor: string;
+  logoUrl: string | null;
   supportEmail: string | null;
   supportPhone: string | null;
   whatsappNumber: string | null;
@@ -50,6 +51,9 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(tenant.logoUrl);
+  const [logoBusy, setLogoBusy] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     name: tenant.name,
     tagline: tenant.tagline ?? '',
@@ -74,6 +78,52 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
     seoTitle: tenant.settings.seo?.title ?? '',
     seoDescription: tenant.settings.seo?.description ?? '',
   });
+
+  async function uploadLogo(file: File) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('Logo must be a PNG, JPG or WebP image');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Logo must be 2 MB or smaller');
+      return;
+    }
+
+    setLogoBusy(true);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      const result = await api<{ logoUrl: string }>('/api/admin/settings/logo', {
+        method: 'POST',
+        body,
+      });
+      setLogoUrl(result.logoUrl);
+      toast({ title: 'Logo updated', description: 'Your new logo is live across the platform.', tone: 'success' });
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not upload the logo');
+    } finally {
+      setLogoBusy(false);
+      if (logoInputRef.current) logoInputRef.current.value = '';
+    }
+  }
+
+  async function removeLogo() {
+    if (!window.confirm('Remove the uploaded logo and go back to the letter mark?')) return;
+    setLogoBusy(true);
+    setError(null);
+    try {
+      await api('/api/admin/settings/logo', { method: 'DELETE' });
+      setLogoUrl(null);
+      toast({ title: 'Logo removed', description: 'The default letter mark is back in place.', tone: 'success' });
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not remove the logo');
+    } finally {
+      setLogoBusy(false);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -135,6 +185,54 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
           <p className="font-display text-[15px] font-bold text-ink-900">Brand identity</p>
           <p className="text-[11px] text-ink-500">Shown across the site, receipts and emails.</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-3 rounded-xl border border-dashed border-ink-200 bg-ink-50/60 p-3 sm:col-span-2 sm:flex-row sm:items-center">
+              <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-ink-200 bg-white p-1.5">
+                {logoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={logoUrl} alt="Current logo" className="h-full w-full object-contain" />
+                ) : (
+                  <span className="font-display text-[18px] font-extrabold text-ink-300">
+                    {(form.name || 'T').slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-ink-900">
+                  <ImageIcon className="h-3.5 w-3.5 text-ink-400" /> Brand logo
+                </p>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
+                  PNG, JPG or WebP up to 2 MB. Shown in the header, footer, sign-in pages, dashboards and 404 page.
+                  A transparent background works best.
+                </p>
+                {logoBusy ? <p className="mt-1 text-[10.5px] font-medium text-brand-700">Uploading…</p> : null}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadLogo(file);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={logoBusy}
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  <Upload className="h-3.5 w-3.5" /> {logoUrl ? 'Replace' : 'Upload logo'}
+                </Button>
+                {logoUrl ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={removeLogo} disabled={logoBusy}>
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </Button>
+                ) : null}
+              </div>
+            </div>
             <Field label="Business name" htmlFor="s-name"><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
             <Field label="Tagline" htmlFor="s-tagline"><Input id="s-tagline" value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></Field>
             <Field label="Description" htmlFor="s-desc" className="sm:col-span-2"><textarea id="s-desc" rows={2} className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>

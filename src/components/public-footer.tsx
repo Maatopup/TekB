@@ -10,7 +10,7 @@ export function PublicFooter({ tenant, signedIn }: { tenant: Tenant; signedIn: b
       <div className="container-page py-12">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="md:col-span-2">
-            <Logo name={tenant.name} />
+            <Logo name={tenant.name} logoUrl={tenant.logoUrl} />
             <p className="mt-4 max-w-sm text-[13px] leading-relaxed text-ink-500">
               {tenant.tagline ?? 'Instant data, airtime, bills and PINs — one wallet, every network.'}
             </p>

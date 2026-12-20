@@ -77,6 +77,23 @@ export const tenants = sqliteTable(
   (t) => [uniqueIndex('tenants_slug_uq').on(t.slug), uniqueIndex('tenants_domain_uq').on(t.domain)],
 );
 
+export const tenantAssets = sqliteTable(
+  'tenant_assets',
+  {
+    id: id(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    mimeType: text('mime_type').notNull(),
+    dataBase64: text('data_base64').notNull(),
+    sizeBytes: integer('size_bytes').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('tenant_assets_tenant_kind_uq').on(t.tenantId, t.kind)],
+);
+
 export type TenantSettings = {
   fees?: { fundingFeeBps?: number; minFunding?: number; maxFunding?: number };
   limits?: { dailySpend?: number; singleTransaction?: number };

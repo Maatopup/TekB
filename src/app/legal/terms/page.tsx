@@ -11,7 +11,7 @@ export default async function TermsPage() {
   const auth = await getAuth();
   return (
     <div className="min-h-screen bg-white">
-      <PublicHeader tenantName={tenant.name} signedIn={Boolean(auth)} whatsappNumber={tenant.whatsappNumber} />
+      <PublicHeader tenantName={tenant.name} tenantLogoUrl={tenant.logoUrl} signedIn={Boolean(auth)} whatsappNumber={tenant.whatsappNumber} />
       <article className="container-page max-w-3xl py-14 prose-sm">
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-700">Legal</p>
         <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-ink-950">Terms of Service</h1>

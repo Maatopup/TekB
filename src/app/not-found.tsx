@@ -1,13 +1,16 @@
 import Link from 'next/link';
 import { Compass, Home, LifeBuoy } from 'lucide-react';
 import { Logo } from '@/components/logo';
+import { resolveTenant } from '@/lib/tenant';
 
-export default function NotFound() {
+export default async function NotFound() {
+  const tenant = await resolveTenant();
+
   return (
     <main className="grid min-h-screen place-items-center bg-ink-50 px-4 py-16">
       <div className="card w-full max-w-lg p-8 text-center sm:p-10">
         <div className="mb-6 flex justify-center">
-          <Logo name="TekB" />
+          <Logo name={tenant?.name ?? 'TekB'} logoUrl={tenant?.logoUrl} />
         </div>
         <span className="badge-info mx-auto">404 — page not found</span>
         <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-ink-900">

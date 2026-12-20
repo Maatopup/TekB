@@ -26,7 +26,7 @@ export function AuthShell({
           }}
         />
         <div className="relative">
-          <Logo name={tenant.name} className="[&_span]:text-white" />
+          <Logo name={tenant.name} logoUrl={tenant.logoUrl} className="[&_span]:text-white" />
         </div>
 
         <div className="relative max-w-md">
@@ -59,7 +59,7 @@ export function AuthShell({
 
       <main className="flex min-h-screen flex-col bg-white">
         <div className="flex items-center justify-between border-b border-ink-100 px-5 py-4 lg:hidden">
-          <Logo name={tenant.name} />
+          <Logo name={tenant.name} logoUrl={tenant.logoUrl} />
           <Link href="/" className="text-[12px] font-semibold text-ink-500 hover:text-ink-800">
             Back home
           </Link>

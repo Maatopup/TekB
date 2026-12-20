@@ -16,10 +16,12 @@ const NAV = [
 
 export function PublicHeader({
   tenantName,
+  tenantLogoUrl,
   signedIn,
   whatsappNumber,
 }: {
   tenantName: string;
+  tenantLogoUrl?: string | null;
   signedIn: boolean;
   whatsappNumber?: string | null;
 }) {
@@ -31,7 +33,7 @@ export function PublicHeader({
   return (
     <header className="sticky top-0 z-50 border-b border-ink-200/70 glass">
       <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Logo name={tenantName} />
+        <Logo name={tenantName} logoUrl={tenantLogoUrl} />
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
           {NAV.map((item) => (

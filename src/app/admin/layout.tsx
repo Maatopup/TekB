@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         isPlatform: auth.tenant.isPlatform,
         apiMode: auth.tenant.apiMode,
         primaryColor: auth.tenant.primaryColor,
+        logoUrl: auth.tenant.logoUrl,
       }}
     >
       {children}

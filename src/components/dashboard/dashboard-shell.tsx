@@ -106,6 +106,7 @@ export interface DashboardShellProps {
     avatarUrl?: string | null;
   };
   tenantName: string;
+  tenantLogoUrl?: string | null;
   balanceKobo: number;
   unread: number;
   reservedAccountNumber?: string | null;
@@ -115,6 +116,7 @@ export function DashboardShell({
   children,
   user,
   tenantName,
+  tenantLogoUrl,
   balanceKobo,
   unread,
   reservedAccountNumber,
@@ -175,7 +177,7 @@ export function DashboardShell({
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col border-r border-ink-200 bg-white lg:flex">
         <div className="flex h-16 items-center border-b border-ink-100 px-5">
-          <Logo name={tenantName} href="/dashboard" />
+          <Logo name={tenantName} logoUrl={tenantLogoUrl} href="/dashboard" />
         </div>
 
         <div className="mx-3 mt-3 rounded-2xl bg-ink-950 p-4 text-white">
@@ -208,7 +210,7 @@ export function DashboardShell({
           <button type="button" className="absolute inset-0 bg-ink-950/50" onClick={() => setDrawerOpen(false)} aria-label="Close menu" />
           <div className="relative flex h-full w-[290px] flex-col bg-white shadow-lift animate-fade-in">
             <div className="flex h-16 items-center justify-between border-b border-ink-100 px-4">
-              <Logo name={tenantName} href="/dashboard" />
+              <Logo name={tenantName} logoUrl={tenantLogoUrl} href="/dashboard" />
               <button type="button" onClick={() => setDrawerOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg text-ink-500" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
@@ -238,7 +240,7 @@ export function DashboardShell({
               <Menu className="h-4 w-4" />
             </button>
             <div className="lg:hidden">
-              <LogoMark name={tenantName} className="h-8 w-8" />
+              <LogoMark name={tenantName} logoUrl={tenantLogoUrl} className="h-8 w-8" />
             </div>
             <div className="hidden lg:block">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-ink-400">{tenantName}</p>

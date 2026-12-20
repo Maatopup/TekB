@@ -99,7 +99,14 @@ export function AdminShell({
 }: {
   children: React.ReactNode;
   user: { firstName: string; lastName: string; email: string; role: string; avatarUrl?: string | null };
-  tenant: { name: string; slug: string; isPlatform: boolean; apiMode: string; primaryColor: string };
+  tenant: {
+    name: string;
+    slug: string;
+    isPlatform: boolean;
+    apiMode: string;
+    primaryColor: string;
+    logoUrl?: string | null;
+  };
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -121,7 +128,7 @@ export function AdminShell({
     <div className="flex h-full flex-col bg-[#0B1220] text-white">
       <div className="flex h-16 items-center justify-between border-b border-white/[0.08] px-4">
         <Link href="/admin" className="flex items-center gap-2.5">
-          <LogoMark name={tenant.name} className="h-8 w-8" />
+          <LogoMark name={tenant.name} logoUrl={tenant.logoUrl} className="h-8 w-8" />
           <div>
             <p className="font-display text-[13px] font-extrabold leading-tight">{tenant.name}</p>
             <p className="text-[9px] font-medium uppercase tracking-[0.14em] text-white/35">Admin console</p>

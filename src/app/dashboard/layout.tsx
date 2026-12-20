@@ -40,6 +40,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         avatarUrl: auth.user.avatarUrl,
       }}
       tenantName={auth.tenant.name}
+      tenantLogoUrl={auth.tenant.logoUrl}
       balanceKobo={wallet.balance}
       unread={Number(unread[0]?.count ?? 0)}
       reservedAccountNumber={account?.accountNumber ?? null}

@@ -23,6 +23,7 @@ export default async function AdminSettingsPage() {
           description: tenant.description,
           primaryColor: tenant.primaryColor,
           accentColor: tenant.accentColor,
+          logoUrl: tenant.logoUrl,
           supportEmail: tenant.supportEmail,
           supportPhone: tenant.supportPhone,
           whatsappNumber: tenant.whatsappNumber,

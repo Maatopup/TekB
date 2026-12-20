@@ -99,7 +99,7 @@ export default async function HomePage() {
         </div>
       ) : null}
 
-      <PublicHeader tenantName={tenant.name} signedIn={signedIn} whatsappNumber={tenant.whatsappNumber} />
+      <PublicHeader tenantName={tenant.name} tenantLogoUrl={tenant.logoUrl} signedIn={signedIn} whatsappNumber={tenant.whatsappNumber} />
 
       {/* Hero */}
       <section className="relative overflow-hidden brand-glow">
