@@ -81,13 +81,6 @@ export default async function DashboardHomePage() {
         </Alert>
       ) : null}
 
-      {pendingTx.length > 0 ? (
-        <Alert tone="info" title={`${pendingTx.length} transaction${pendingTx.length > 1 ? 's' : ''} being confirmed`} className="mb-5">
-          We are waiting for the provider to confirm. If it fails, your wallet is refunded automatically — you can track progress in{' '}
-          <Link href="/dashboard/transactions?status=PROCESSING" className="font-semibold underline">transactions</Link>.
-        </Alert>
-      ) : null}
-
       {/* Wallet hero card */}
       <div className="relative w-full max-w-full overflow-hidden rounded-2xl bg-ink-950 p-4 text-white shadow-lift sm:rounded-3xl sm:p-6">
         <div
