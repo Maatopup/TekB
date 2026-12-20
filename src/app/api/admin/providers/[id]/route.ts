@@ -43,7 +43,7 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
         credentialsEncrypted: hasCredentials ? encryptJson(body.credentials) : provider.credentialsEncrypted,
         configJson: body.config ? { ...(provider.configJson ?? {}), ...body.config } : provider.configJson,
         secretsLastFour: hasCredentials
-          ? body.credentials?.username?.slice(-4) ?? body.credentials?.apiKey?.slice(-4) ?? body.credentials?.token?.slice(-4) ?? provider.secretsLastFour
+          ? body.credentials?.username?.slice(-4) ?? body.credentials?.email?.slice(-4) ?? body.credentials?.apiKey?.slice(-4) ?? body.credentials?.token?.slice(-4) ?? provider.secretsLastFour
           : provider.secretsLastFour,
         ...(body.resetHealth
           ? { healthStatus: 'UNKNOWN', consecutiveFailures: 0, lastError: null }

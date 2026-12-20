@@ -92,8 +92,8 @@ function CredentialFields({
           <Field key={field.key} label={field.label} htmlFor={`cred-${compact ? 'edit' : 'add'}-${field.key}`} hint={field.hint}>
             <Input
               id={`cred-${compact ? 'edit' : 'add'}-${field.key}`}
-              type={field.key === 'username' ? 'text' : 'password'}
-              autoComplete={field.key === 'username' ? 'username' : 'new-password'}
+              type={field.key === 'username' || field.key === 'email' ? 'text' : 'password'}
+              autoComplete={field.key === 'email' ? 'email' : field.key === 'username' ? 'username' : 'new-password'}
               value={values[field.key] ?? ''}
               onChange={(event) => onChange(field.key, event.target.value)}
               placeholder={compact ? 'Leave blank to keep current' : field.label}

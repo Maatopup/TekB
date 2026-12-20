@@ -180,7 +180,7 @@ export const PROVIDER_PRESETS = [
     name: 'QuicklySIM',
     docsUrl: 'https://quicklysim.com/user/api-docs',
     kind: 'VTU',
-    authType: 'api-key' as const,
+    authType: 'basic' as const,
     description: 'QuicklySIM SIM automation API for data and airtime.',
   },
   {

@@ -54,6 +54,61 @@ test('TekB Hub sends Base64(username:password) verbatim in Authorization', () =>
   );
 });
 
+test('QuicklySIM authenticates with Basic Base64(email:password)', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.quicklysim;
+  assert.deepEqual(fields.map((field) => field.key), ['email', 'password']);
+  const config = defaultProviderConfig('quicklysim');
+  assert.equal(config.authType, 'basic');
+  const headers = buildAuthHeaders(
+    { email: 'merchant@example.com', password: 's3cret-pass' },
+    config as Record<string, unknown>,
+  );
+  assert.equal(
+    headers.Authorization,
+    `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
+  );
+});
+
+test('QuicklySIM connection test posts to /api/user with Basic auth', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('quicklysim');
+  assert.ok(adapter);
+
+  const captured: { url?: string; method?: string; headers?: Record<string, string> } = {};
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.url = String(input);
+    captured.method = init?.method;
+    captured.headers = (init?.headers ?? {}) as Record<string, string>;
+    return new Response(JSON.stringify({ status: 'success', data: { email: 'merchant@example.com' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const result = await adapter.testConnection(
+      {
+        id: 'prv_quicklysim',
+        name: 'QuicklySIM',
+        baseUrl: 'https://quicklysim.com',
+        configJson: defaultProviderConfig('quicklysim'),
+      } as never,
+      { email: 'merchant@example.com', password: 's3cret-pass' },
+    );
+    assert.equal(result.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(captured.url, 'https://quicklysim.com/api/user');
+  assert.equal(captured.method, 'POST');
+  assert.equal(
+    captured.headers?.Authorization,
+    `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
+  );
+});
+
 test('TekB Hub accepts a pre-generated legacy token without re-encoding it', () => {
   const headers = buildAuthHeaders(
     { token: 'cHJlLWVuY29kZWQ6dG9rZW4=' },

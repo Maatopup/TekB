@@ -167,12 +167,12 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
     const authType = (config.authType as string | undefined) ?? 'bearer';
     const usesBasicAuth = authType === 'basic' || authType === 'basic-token';
-    const hasBasicCredentials = Boolean(credentials.username || credentials.password || token);
+    const hasBasicCredentials = Boolean(credentials.username || credentials.email || credentials.password || token);
     if (authType !== 'none' && (usesBasicAuth ? !hasBasicCredentials : !token)) {
       return {
         ok: false,
         message: usesBasicAuth
-          ? 'Add the provider API username and password first, then run the connection test.'
+          ? 'Add the provider login details first, then run the connection test.'
           : 'Add the provider API key first, then run the connection test.',
         latencyMs: 0,
       };
@@ -183,7 +183,10 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       ? testPath
       : `${provider.baseUrl.replace(/\/$/, '')}${testPath.startsWith('/') ? '' : '/'}${testPath}`;
     const headers = buildAuthHeaders(credentials, config);
-    const result = await getJson(url, headers, 8000);
+    const testMethod = String(config.testMethod ?? 'GET').toUpperCase();
+    const result = testMethod === 'POST'
+      ? await postJson(url, {}, headers, 8000)
+      : await getJson(url, headers, 8000);
     if (result.error) {
       return { ok: false, message: result.error, latencyMs: result.latencyMs };
     }
@@ -200,14 +203,14 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     if (result.status === 401) {
       return {
         ok: false,
-        message: `Provider rejected the ${usesBasicAuth ? 'API credentials' : 'API key'} (HTTP 401)${suffix}`,
+        message: `Provider rejected the ${usesBasicAuth ? 'login details' : 'API key'} (HTTP 401)${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
     if (result.status === 403) {
       return {
         ok: false,
-        message: `The ${usesBasicAuth ? 'API credentials were' : 'API key was'} accepted but access is forbidden (HTTP 403)${suffix}`,
+        message: `The ${usesBasicAuth ? 'login details were' : 'API key was'} accepted but access is forbidden (HTTP 403)${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
@@ -237,13 +240,13 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       // authentication and the provider is complaining about the test payload.
       return {
         ok: true,
-        message: `API reachable and the API key was accepted (HTTP ${result.status})${suffix}`,
+        message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
     return {
       ok: true,
-      message: `API reachable and the API key was accepted (HTTP ${result.status})${suffix}`,
+      message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
       latencyMs: result.latencyMs,
     };
   }

@@ -126,8 +126,9 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
     case 'quicklysim':
       return {
         baseUrl: 'https://quicklysim.com',
-        authType: 'api-key',
-        apiKeyHeader: 'x-api-key',
+        // QuicklySIM authenticates with standard HTTP Basic using the account
+        // email and password: Authorization: Basic base64(email:password).
+        authType: 'basic',
         timeoutMs: 20000,
         endpoints: {
           DATA: '/api/v1/data',
@@ -135,7 +136,8 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
         },
         verifyEndpoint: '/api/v1/verify',
         statusEndpoint: '/api/v1/transaction/{reference}',
-        testEndpoint: '/',
+        testEndpoint: '/api/user',
+        testMethod: 'POST',
         mappings: { ...commonMappings },
         amountUnit: 'naira',
       };
@@ -171,7 +173,8 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; lab
     },
   ],
   quicklysim: [
-    { key: 'apiKey', label: 'API key', hint: 'QuicklySIM → API access' },
+    { key: 'email', label: 'Account email', hint: 'The email address on your QuicklySIM account' },
+    { key: 'password', label: 'Password', hint: 'Sent with the email as Basic Base64(email:password) authorization' },
   ],
   generic: [
     { key: 'token', label: 'Token / API key' },
