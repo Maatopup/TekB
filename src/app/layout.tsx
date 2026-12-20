@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = await resolveTenant();
   const name = tenant?.name ?? 'TekB';
+  const brandIcon = tenant?.faviconUrl ?? tenant?.logoUrl ?? null;
   const seo = (tenant?.settingsJson?.seo ?? {}) as { title?: string; description?: string };
   return {
     title: {
@@ -25,8 +26,8 @@ export async function generateMetadata(): Promise<Metadata> {
     applicationName: name,
     keywords: ['VTU', 'data', 'airtime', 'electricity', 'cable TV', 'WAEC PIN', 'NECO PIN', 'Nigeria', name],
     manifest: '/manifest.webmanifest',
-    icons: tenant?.faviconUrl
-      ? { icon: tenant.faviconUrl, apple: tenant.faviconUrl }
+    icons: brandIcon
+      ? { icon: brandIcon, apple: brandIcon }
       : {
           icon: [
             { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
@@ -46,12 +47,15 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  maximumScale: 5,
-  themeColor: '#0f766e',
-};
+export async function generateViewport(): Promise<Viewport> {
+  const tenant = await resolveTenant();
+  return {
+    width: 'device-width',
+    initialScale: 1,
+    maximumScale: 5,
+    themeColor: tenant?.primaryColor ?? '#0f766e',
+  };
+}
 
 function rgbTriplet(hex: string, fallback: string): string {
   const value = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : fallback;

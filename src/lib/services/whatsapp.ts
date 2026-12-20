@@ -156,7 +156,7 @@ function registerPrompt(tenant: Tenant): string {
   return [
     `Welcome to *${tenant.name}* on WhatsApp 👋`,
     '',
-    'To buy data, airtime and pay bills here, you need a TekB account.',
+    `To buy data, airtime and pay bills here, you need a ${tenant.name} account.`,
     '',
     `1. Register here 👉 ${url}`,
     '2. Use the *same phone number* you are chatting from',

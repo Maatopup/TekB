@@ -81,6 +81,14 @@ export const POST = withApi(async (request) => {
   const logoUrl = logoUrlFor(auth.tenant.id);
 
   await withTransaction(async (tx) => {
+    const [tenant] = await tx
+      .select({ faviconUrl: tenants.faviconUrl })
+      .from(tenants)
+      .where(eq(tenants.id, auth.tenant.id))
+      .limit(1);
+    const syncFavicon =
+      !tenant?.faviconUrl || tenant.faviconUrl.startsWith(`/api/branding/logo/${auth.tenant.id}`);
+
     const [existing] = await tx
       .select({ id: tenantAssets.id })
       .from(tenantAssets)
@@ -109,7 +117,11 @@ export const POST = withApi(async (request) => {
 
     await tx
       .update(tenants)
-      .set({ logoUrl, updatedAt: new Date() })
+      .set({
+        logoUrl,
+        ...(syncFavicon ? { faviconUrl: logoUrl } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(tenants.id, auth.tenant.id));
   });
 
@@ -131,12 +143,23 @@ export const DELETE = withApi(async (request) => {
   const auth = await requireAdmin();
 
   await withTransaction(async (tx) => {
+    const [tenant] = await tx
+      .select({ faviconUrl: tenants.faviconUrl })
+      .from(tenants)
+      .where(eq(tenants.id, auth.tenant.id))
+      .limit(1);
+    const clearFavicon = tenant?.faviconUrl?.startsWith('/api/branding/logo/') ?? false;
+
     await tx
       .delete(tenantAssets)
       .where(and(eq(tenantAssets.tenantId, auth.tenant.id), eq(tenantAssets.kind, LOGO_KIND)));
     await tx
       .update(tenants)
-      .set({ logoUrl: null, updatedAt: new Date() })
+      .set({
+        logoUrl: null,
+        ...(clearFavicon ? { faviconUrl: null } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(tenants.id, auth.tenant.id));
   });
 

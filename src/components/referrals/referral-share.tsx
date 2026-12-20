@@ -5,7 +5,7 @@ import { Check, Copy, Share2, MessageCircle } from 'lucide-react';
 import { copyToClipboard } from '@/lib/client';
 import { useToast } from '@/components/toast';
 
-export function ReferralShare({ link, code }: { link: string; code: string }) {
+export function ReferralShare({ link, code, brandName }: { link: string; code: string; brandName: string }) {
   const { toast } = useToast();
   const [copied, setCopied] = useState<'link' | 'code' | null>(null);
 
@@ -16,10 +16,10 @@ export function ReferralShare({ link, code }: { link: string; code: string }) {
   }
 
   async function share() {
-    const text = `Buy data, airtime, electricity and TV at the best rates. Use my code ${code} to get started.`;
+    const text = `Buy data, airtime, electricity and TV at the best rates on ${brandName}. Use my code ${code} to get started.`;
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
-        await navigator.share({ title: 'Join me on ' + 'TekB', text, url: link });
+        await navigator.share({ title: `Join me on ${brandName}`, text, url: link });
       } catch {
         /* cancelled */
       }
@@ -51,7 +51,7 @@ export function ReferralShare({ link, code }: { link: string; code: string }) {
           <Share2 className="h-3.5 w-3.5" /> Share
         </button>
         <a
-          href={`https://wa.me/?text=${encodeURIComponent(`Buy data, airtime, electricity and TV at the best rates. Use my code ${code}: ${link}`)}`}
+          href={`https://wa.me/?text=${encodeURIComponent(`Buy data, airtime, electricity and TV at the best rates on ${brandName}. Use my code ${code}: ${link}`)}`}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 px-3 py-2 text-[11.5px] font-semibold text-emerald-100 hover:bg-emerald-500/30"

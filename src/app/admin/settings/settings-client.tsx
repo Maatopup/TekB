@@ -9,6 +9,7 @@ import { useToast } from '@/components/toast';
 
 export interface TenantSettingsView {
   name: string;
+  legalName: string | null;
   tagline: string | null;
   description: string | null;
   primaryColor: string;
@@ -56,6 +57,7 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
     name: tenant.name,
+    legalName: tenant.legalName ?? '',
     tagline: tenant.tagline ?? '',
     description: tenant.description ?? '',
     primaryColor: tenant.primaryColor,
@@ -129,7 +131,10 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
     setBusy(true);
     setError(null);
     try {
-      await api('/api/admin/settings', {
+      const saved = await api<{
+        tenant: { name: string; legalName: string | null; tagline: string | null; description: string | null };
+        settings: TenantSettingsView['settings'];
+      }>('/api/admin/settings', {
         method: 'PATCH',
         json: {
           name: form.name,
@@ -161,6 +166,15 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
           },
         },
       });
+      setForm((current) => ({
+        ...current,
+        name: saved.tenant.name,
+        legalName: saved.tenant.legalName ?? '',
+        tagline: saved.tenant.tagline ?? '',
+        description: saved.tenant.description ?? '',
+        seoTitle: saved.settings.seo?.title ?? '',
+        seoDescription: saved.settings.seo?.description ?? '',
+      }));
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
       toast({ title: 'Settings saved', description: 'Branding and limits are live.', tone: 'success' });
@@ -201,7 +215,7 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
                   <ImageIcon className="h-3.5 w-3.5 text-ink-400" /> Brand logo
                 </p>
                 <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
-                  PNG, JPG or WebP up to 2 MB. Shown in the header, footer, sign-in pages, dashboards and 404 page.
+                  PNG, JPG or WebP up to 2 MB. Shown in the header, footer, sign-in pages, dashboards, 404 page, browser tab and installed app.
                   A transparent background works best.
                 </p>
                 {logoBusy ? <p className="mt-1 text-[10.5px] font-medium text-brand-700">Uploading…</p> : null}
@@ -233,8 +247,23 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
                 ) : null}
               </div>
             </div>
-            <Field label="Business name" htmlFor="s-name"><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-            <Field label="Tagline" htmlFor="s-tagline"><Input id="s-tagline" value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></Field>
+            <Field
+              label="Website name"
+              htmlFor="s-name"
+              className="sm:col-span-2"
+              hint="Updates the header, footer, page titles, PWA name, emails, receipts, WhatsApp bot and legal pages."
+            >
+              <Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </Field>
+            <Field
+              label="Legal company name"
+              htmlFor="s-legal"
+              className="sm:col-span-2"
+              hint="Used on legal pages and the copyright line. The old brand name is replaced here when you rename the site."
+            >
+              <Input id="s-legal" value={form.legalName} onChange={(e) => setForm({ ...form, legalName: e.target.value })} placeholder="Example Digital Services Ltd" />
+            </Field>
+            <Field label="Tagline" htmlFor="s-tagline" className="sm:col-span-2"><Input id="s-tagline" value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></Field>
             <Field label="Description" htmlFor="s-desc" className="sm:col-span-2"><textarea id="s-desc" rows={2} className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
             <Field label="Primary colour" htmlFor="s-primary">
               <div className="flex gap-2">
@@ -263,8 +292,12 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
           <div className="mt-5 border-t border-ink-100 pt-4">
             <p className="font-display text-[14px] font-bold text-ink-900">SEO</p>
             <div className="mt-3 space-y-3">
-              <Field label="Meta title" htmlFor="s-seo-title"><Input id="s-seo-title" value={form.seoTitle} onChange={(e) => setForm({ ...form, seoTitle: e.target.value })} /></Field>
-              <Field label="Meta description" htmlFor="s-seo-desc"><textarea id="s-seo-desc" rows={2} className="input" value={form.seoDescription} onChange={(e) => setForm({ ...form, seoDescription: e.target.value })} /></Field>
+              <Field
+                label="Meta title"
+                htmlFor="s-seo-title"
+                hint="Leave blank to generate it from your website name. The old name is replaced automatically when you rename the site."
+              ><Input id="s-seo-title" value={form.seoTitle} onChange={(e) => setForm({ ...form, seoTitle: e.target.value })} /></Field>
+              <Field label="Meta description" htmlFor="s-seo-desc" hint="Leave blank to use your tagline or website description."><textarea id="s-seo-desc" rows={2} className="input" value={form.seoDescription} onChange={(e) => setForm({ ...form, seoDescription: e.target.value })} /></Field>
             </div>
           </div>
         </div>

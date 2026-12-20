@@ -156,7 +156,7 @@ export default async function DashboardHomePage() {
               </Link>
               {wa ? (
                 <a
-                  href={`https://wa.me/${wa}?text=${encodeURIComponent('Hi, I need help with my TekB wallet')}`}
+                  href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi, I need help with my ${tenant.name} wallet`)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15"

@@ -24,7 +24,7 @@ export default async function AdminTenantsPage() {
     <div>
       <PageHeader
         title="Tenants"
-        description="Every brand running on TekB — isolated data, shared infrastructure."
+        description={`Every brand running on ${auth.tenant.name} — isolated data, shared infrastructure.`}
       />
       <TenantsClient />
     </div>

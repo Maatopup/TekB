@@ -19,6 +19,7 @@ export default async function AdminSettingsPage() {
       <SettingsClient
         tenant={{
           name: tenant.name,
+          legalName: tenant.legalName,
           tagline: tenant.tagline,
           description: tenant.description,
           primaryColor: tenant.primaryColor,

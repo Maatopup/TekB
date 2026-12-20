@@ -212,6 +212,7 @@ export const supportContactSchema = z.object({
 
 export const tenantSettingsSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
+  legalName: z.string().trim().max(160).optional().or(z.literal('')),
   tagline: z.string().trim().max(160).optional(),
   description: z.string().trim().max(600).optional(),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),

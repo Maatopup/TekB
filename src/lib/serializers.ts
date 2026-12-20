@@ -30,6 +30,7 @@ export function publicTenant(tenant: Tenant) {
     id: tenant.id,
     slug: tenant.slug,
     name: tenant.name,
+    legalName: tenant.legalName,
     tagline: tenant.tagline,
     description: tenant.description,
     logoUrl: tenant.logoUrl,

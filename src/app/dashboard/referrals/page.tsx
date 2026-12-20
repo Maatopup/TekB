@@ -66,7 +66,7 @@ export default async function ReferralsPage() {
             <p className="mt-2 max-w-sm text-[12px] leading-relaxed text-white/55">
               Your code <span className="font-bold text-white">{auth.user.referralCode}</span> earns you a share of every qualifying transaction your referrals complete — automatically.
             </p>
-            <ReferralShare link={link} code={auth.user.referralCode} />
+            <ReferralShare link={link} code={auth.user.referralCode} brandName={tenant.name} />
           </div>
         </div>
 
