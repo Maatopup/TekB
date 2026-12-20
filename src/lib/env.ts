@@ -7,6 +7,12 @@ const isProd = process.env.NODE_ENV === 'production';
 const DEV_AUTH_SECRET = 'tekb-dev-only-auth-secret-change-me-0123456789';
 const DEV_ENCRYPTION_KEY = 'tekb-dev-only-encryption-key-change-me';
 
+function emailAddressFrom(value: string | undefined): string {
+  if (!value) return '';
+  const match = value.match(/<([^>]+)>/);
+  return (match?.[1] ?? value).trim();
+}
+
 function requiredInProd(value: string | undefined, fallback: string, name: string): string {
   if (value && value.trim().length > 0) return value;
   if (isProd && process.env.ALLOW_INSECURE_DEV_SECRETS !== 'true') {
@@ -52,6 +58,15 @@ export const env = {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
       from: process.env.SMTP_FROM ?? 'TekB <no-reply@tekb.ng>',
+    };
+  },
+  get brevo() {
+    const smtpFrom = process.env.SMTP_FROM ?? 'TekB <no-reply@tekb.ng>';
+    return {
+      apiKey: process.env.BREVO_API_KEY ?? '',
+      apiUrl: process.env.BREVO_API_URL ?? 'https://api.brevo.com/v3/smtp/email',
+      senderEmail: process.env.BREVO_SENDER_EMAIL ?? emailAddressFrom(smtpFrom),
+      senderName: process.env.BREVO_SENDER_NAME ?? 'TekB',
     };
   },
   get termii() {

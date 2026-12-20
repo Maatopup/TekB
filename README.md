@@ -92,7 +92,8 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
 - **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
 - **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.
-- **Notifications**: in-app always, email via SMTP, SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Simulated when credentials are absent.
+- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Simulated when credentials are absent.
+- **Email template**: responsive, brand-coloured HTML with status badge, transaction details and CTA; preview and test-send from **Admin → Notifications**.
 - **Security**: httpOnly rolling sessions (30 days), CSRF cookie + same-origin checks, rate limits, AES-256-GCM encrypted provider/KYC secrets, bcrypt passwords, signed verification tokens, security headers/CSP, audit logging, tenant scoping on every query.
 - **Stable sessions**: silent rolling refresh every 6–12 h of activity; users are not logged out on navigation, deploys or long-running use.
 
@@ -249,7 +250,7 @@ See `.env.example`. Key values:
 | `AUTH_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | 32-byte random strings; rotating `ENCRYPTION_KEY` requires re-encrypting stored secrets |
 | `APP_URL`, `ROOT_DOMAIN` | Public URL and root domain for tenant resolution/links |
 | `SESSION_DAYS` | Session lifetime (default 30) |
-| `SMTP_*`, `TERMII_*`, `VAPID_*` | Email, SMS and push; simulated when blank |
+| `BREVO_*`, `SMTP_*`, `TERMII_*`, `VAPID_*` | Email (Brevo preferred, SMTP fallback), SMS and push; simulated when blank |
 | `WHATSAPP_*` | Platform fallback for WhatsApp Cloud API |
 | `PAYVESSEL_*` | Platform fallback base URL and webhook secret |
 | `RECONCILE_REFUND_MINUTES` | Age before an unconfirmed order is auto-refunded |
@@ -268,7 +269,7 @@ Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **pe
 - Back up `data/tekb.db` (WAL checkpoint) regularly; keep `ENCRYPTION_KEY` in a secret manager.
 - Set `COOKIE_SECURE=true` and `APP_URL` to the HTTPS origin in production.
 - Set `PREVIEW_MODE=false` in production; the embedded preview defaults it to `true` because iframe cookie partitioning blocks `SameSite=None` cookies.
-- Review the security checklist before going live: rotate demo passwords, remove `ALLOW_INSECURE_DEV_SECRETS`, configure SMTP/SMS/push, add live provider credentials, set PayVessel webhook secret, enable rate limiting at the edge, and test refunds with sandbox suffixes.
+- Review the security checklist before going live: rotate demo passwords, remove `ALLOW_INSECURE_DEV_SECRETS`, configure Brevo/SMTP/SMS/push, add live provider credentials, set PayVessel webhook secret, enable rate limiting at the edge, and test refunds with sandbox suffixes.
 
 ---
 

@@ -1,5 +1,4 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import nodemailer from 'nodemailer';
 import webpush from 'web-push';
 import { db, withTransaction } from '@/db';
 import { deviceTokens, notifications, pushSubscriptions, tenants, users } from '@/db/schema';
@@ -7,7 +6,7 @@ import { env } from './env';
 import { sendWhatsappText } from './messaging';
 import { formatNaira } from './money';
 import { NOTIFICATION_EVENTS, type NotificationEvent } from './constants';
-import { brandEmailFrom } from './branding';
+import { sendNotificationEmail, type EmailCta } from './email';
 import type { Tenant, User } from './types';
 
 export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'SMS' | 'PUSH' | 'WHATSAPP';
@@ -21,6 +20,7 @@ export interface NotifyInput {
   channels?: NotificationChannel[];
   metadata?: Record<string, unknown>;
   emailHtml?: string;
+  emailCta?: EmailCta | null;
 }
 
 interface ChannelFlags {
@@ -44,61 +44,18 @@ function resolveChannels(tenant: Tenant, user: User, event: string): ChannelFlag
   };
 }
 
-function emailTemplate(tenant: Tenant, title: string, body: string, cta?: { label: string; url: string }) {
-  return `<!doctype html>
-<html><body style="margin:0;padding:0;background:#f4f6f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a">
-  <div style="max-width:560px;margin:0 auto;padding:28px 18px">
-    <div style="background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e6ebf1">
-      <div style="background:${tenant.primaryColor};padding:22px 26px;color:#ffffff">
-        <div style="font-size:18px;font-weight:700;letter-spacing:-0.2px">${tenant.name}</div>
-        <div style="font-size:12px;opacity:.85;margin-top:2px">${tenant.tagline ?? 'Instant VTU services'}</div>
-      </div>
-      <div style="padding:26px">
-        <h1 style="font-size:18px;margin:0 0 10px">${title}</h1>
-        <p style="font-size:14px;line-height:1.65;color:#475569;margin:0 0 18px;white-space:pre-line">${body}</p>
-        ${cta ? `<a href="${cta.url}" style="display:inline-block;background:${tenant.primaryColor};color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:14px;font-weight:600">${cta.label}</a>` : ''}
-      </div>
-      <div style="padding:16px 26px;border-top:1px solid #eef2f6;font-size:11px;color:#94a3b8">
-        ${tenant.name} · ${tenant.supportEmail ?? ''} · ${tenant.supportPhone ?? ''}<br/>
-        You are receiving this because you have an account on ${tenant.name}.
-      </div>
-    </div>
-  </div>
-</body></html>`;
-}
-
-function smtpConfigured(): boolean {
-  return Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);
-}
-
-let transporter: nodemailer.Transporter | null = null;
-function getTransporter() {
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: env.smtp.host,
-      port: env.smtp.port,
-      secure: env.smtp.port === 465,
-      auth: { user: env.smtp.user, pass: env.smtp.pass },
-    });
+function defaultEmailCta(event: string, metadata?: Record<string, unknown>): EmailCta | null {
+  const base = env.appUrl.replace(/\/$/, '');
+  const reference = typeof metadata?.reference === 'string' ? metadata.reference : '';
+  if (event.startsWith('transaction.') && reference) {
+    return { label: 'View transaction', url: `${base}/dashboard/transactions/${encodeURIComponent(reference)}` };
   }
-  return transporter;
-}
-
-async function deliverEmail(input: { from: string; to: string; subject: string; html: string; text: string }) {
-  if (!smtpConfigured()) return 'SIMULATED' as const;
-  try {
-    await getTransporter().sendMail({
-      from: input.from,
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-      html: input.html,
-    });
-    return 'SENT' as const;
-  } catch (error) {
-    console.error('[notifications] email failed', (error as Error).message);
-    return 'FAILED' as const;
-  }
+  if (event === 'wallet.funded') return { label: 'View wallet', url: `${base}/dashboard/wallet` };
+  if (event.startsWith('kyc.')) return { label: event === 'kyc.rejected' ? 'Resubmit KYC' : 'View KYC status', url: `${base}/dashboard/kyc` };
+  if (event.startsWith('referral.') || event.startsWith('commission.')) return { label: 'View referrals', url: `${base}/dashboard/referrals` };
+  if (event === 'admin.broadcast') return { label: 'Read in your dashboard', url: `${base}/dashboard/notifications` };
+  if (event === 'welcome') return { label: 'Open your dashboard', url: `${base}/dashboard` };
+  return null;
 }
 
 async function deliverSms(to: string, message: string) {
@@ -199,13 +156,19 @@ export async function notify(input: NotifyInput): Promise<void> {
       rows.map(async (row) => {
         let status: string = 'SENT';
         if (row.channel === 'EMAIL') {
-          status = await deliverEmail({
-            from: brandEmailFrom(tenant.name, env.smtp.from),
+          const delivery = await sendNotificationEmail({
+            tenant,
             to: user.email,
-            subject: `${tenant.name}: ${input.title}`,
-            html: input.emailHtml ?? emailTemplate(tenant, input.title, input.body),
-            text: `${input.title}\n\n${input.body}`,
+            toName: `${user.firstName} ${user.lastName}`.trim(),
+            recipientName: user.firstName,
+            event: input.event,
+            title: input.title,
+            body: input.body,
+            metadata: input.metadata,
+            cta: input.emailCta ?? defaultEmailCta(input.event, input.metadata),
+            html: input.emailHtml,
           });
+          status = delivery.status;
         } else if (row.channel === 'SMS') {
           status = await deliverSms(user.phone, `${tenant.name}: ${input.title}. ${input.body}`.slice(0, 300));
         } else if (row.channel === 'PUSH') {
@@ -359,7 +322,8 @@ export async function notifyCommission(tenantId: string, userId: string, amountK
     event: NOTIFICATION_EVENTS.COMMISSION_EARNED,
     title: 'Referral commission earned',
     body: `You earned ${formatNaira(amountKobo)} from a referral transaction. It has been added to your referral earnings.`,
-    channels: ['IN_APP', 'PUSH'],
+    channels: ['IN_APP', 'EMAIL', 'PUSH'],
+    metadata: { amountKobo },
   });
 }
 

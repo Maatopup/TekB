@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Mail, MessageSquare, Send, Smartphone } from 'lucide-react';
+import { Bell, Eye, Mail, MailCheck, MessageSquare, Send, Smartphone } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -24,6 +24,13 @@ interface LogRow {
   email: string | null;
 }
 
+interface EmailStatus {
+  provider: 'brevo' | 'smtp' | 'none';
+  configured: boolean;
+  senderEmail: string;
+  senderName: string;
+}
+
 const CHANNEL_ICON: Record<string, React.ReactNode> = {
   IN_APP: <Bell className="h-3 w-3" />,
   EMAIL: <Mail className="h-3 w-3" />,
@@ -42,6 +49,11 @@ export function AdminNotificationsClient() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ segment: 'all', title: '', body: '', push: true, email: false, inApp: true });
+  const [emailStatus, setEmailStatus] = useState<EmailStatus | null>(null);
+  const [emailPreview, setEmailPreview] = useState('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,6 +71,51 @@ export function AdminNotificationsClient() {
   }, [channel, status, toast]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const loadEmailStatus = useCallback(async () => {
+    try {
+      setEmailStatus(await api<EmailStatus>('/api/admin/notifications/email'));
+    } catch {
+      // Delivery settings are informational; the log still works if this fails.
+    }
+  }, []);
+
+  useEffect(() => { void loadEmailStatus(); }, [loadEmailStatus]);
+
+  async function sendTestEmail() {
+    setEmailBusy(true);
+    try {
+      const data = await api<{ result: { status: string; provider: string; error?: string } }>('/api/admin/notifications/email', {
+        method: 'POST',
+        json: {},
+      });
+      if (data.result.status === 'SENT') {
+        toast({ title: `Test email sent via ${data.result.provider === 'brevo' ? 'Brevo' : 'SMTP'}`, tone: 'success' });
+      } else if (data.result.status === 'SIMULATED') {
+        toast({ title: 'Email simulated', description: 'Add BREVO_API_KEY and BREVO_SENDER_EMAIL to send real email.', tone: 'info' });
+      } else {
+        toast({ title: 'Test email failed', description: data.result.error, tone: 'error' });
+      }
+      void loadEmailStatus();
+    } catch (err) {
+      toast({ title: 'Could not send test email', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
+    } finally {
+      setEmailBusy(false);
+    }
+  }
+
+  async function previewEmail() {
+    setPreviewBusy(true);
+    try {
+      const data = await api<EmailStatus & { html: string }>('/api/admin/notifications/email?preview=1');
+      setEmailPreview(data.html);
+      setPreviewOpen(true);
+    } catch (err) {
+      toast({ title: 'Could not render email preview', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
 
   async function send() {
     setBusy(true);
@@ -84,8 +141,31 @@ export function AdminNotificationsClient() {
     }
   }
 
+  const providerLabel = emailStatus?.provider === 'brevo' ? 'Brevo' : emailStatus?.provider === 'smtp' ? 'SMTP fallback' : 'Simulated';
+
   return (
     <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-200 bg-white p-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sky-600"><MailCheck className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[12.5px] font-bold text-ink-900">Email notifications</p>
+              <span className={cn('badge !text-[9px]', emailStatus?.provider === 'brevo' ? 'badge-success' : emailStatus?.configured ? 'badge-warning' : 'badge-neutral')}>{providerLabel}</span>
+            </div>
+            <p className="mt-0.5 text-[10.5px] text-ink-500">
+              {emailStatus?.configured
+                ? `Branded template · ${emailStatus.senderName} <${emailStatus.senderEmail}>`
+                : 'Branded template ready. Add BREVO_API_KEY and BREVO_SENDER_EMAIL to send real email.'}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={previewEmail} loading={previewBusy}><Eye className="h-3.5 w-3.5" /> Preview template</Button>
+          <Button size="sm" onClick={sendTestEmail} loading={emailBusy}><Send className="h-3.5 w-3.5" /> Send test email</Button>
+        </div>
+      </div>
+
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-2">
           <select value={channel} onChange={(e) => setChannel(e.target.value)} className="input h-9 w-[140px] text-[11.5px]">
@@ -94,7 +174,7 @@ export function AdminNotificationsClient() {
           </select>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-[130px] text-[11.5px]">
             <option value="">All statuses</option>
-            {['PENDING', 'SENT', 'FAILED'].map((value) => <option key={value} value={value}>{value.toLowerCase()}</option>)}
+            {['PENDING', 'SENT', 'SIMULATED', 'FAILED'].map((value) => <option key={value} value={value}>{value.toLowerCase()}</option>)}
           </select>
         </div>
         <Button size="sm" onClick={() => { setOpen(true); setError(null); }}><Send className="h-3.5 w-3.5" /> Send broadcast</Button>
@@ -166,6 +246,24 @@ export function AdminNotificationsClient() {
           </div>
           {error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
         </div>
+      </Modal>
+
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="Email template preview"
+        description="This is the exact responsive HTML sent to customers."
+        size="lg"
+        footer={<Button variant="outline" onClick={() => setPreviewOpen(false)}>Close preview</Button>}
+      >
+        {emailPreview ? (
+          <iframe
+            title="Email template preview"
+            srcDoc={emailPreview}
+            sandbox=""
+            className="h-[600px] w-full rounded-xl border border-ink-200 bg-white"
+          />
+        ) : null}
       </Modal>
     </div>
   );
