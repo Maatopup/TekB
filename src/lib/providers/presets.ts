@@ -67,7 +67,7 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
           ELECTRICITY: '/api/electricity/verify',
           CABLE: '/api/cabletv/verify',
         },
-        statusEndpoint: '/api/transaction/status',
+        statusEndpoint: '/api/transaction/status?reference={reference}',
         testEndpoint: '/api/transaction/status',
         mappings: { ...commonMappings },
         amountUnit: 'naira',
