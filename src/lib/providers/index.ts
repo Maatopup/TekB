@@ -2,6 +2,7 @@ import type { ProviderAdapter } from '@/lib/types';
 import { MockProviderAdapter } from './mock';
 import { PayVesselProviderAdapter } from './payvessel';
 import { VtuProviderAdapter } from './vtu';
+import { ADAPTER_SERVICE_SUPPORT } from './capabilities';
 
 const adapters = new Map<string, ProviderAdapter>();
 
@@ -9,10 +10,10 @@ function register(adapter: ProviderAdapter) {
   adapters.set(adapter.key, adapter);
 }
 
-register(new VtuProviderAdapter('tekbhub', 'TekB Hub'));
-register(new VtuProviderAdapter('maatopup', 'Maatopup', ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'EXAM_PIN']));
-register(new VtuProviderAdapter('quicklysim', 'QuicklySIM', ['DATA', 'AIRTIME']));
-register(new VtuProviderAdapter('generic', 'Generic JSON API'));
+register(new VtuProviderAdapter('tekbhub', 'TekB Hub', [...ADAPTER_SERVICE_SUPPORT.tekbhub]));
+register(new VtuProviderAdapter('maatopup', 'Maatopup', [...ADAPTER_SERVICE_SUPPORT.maatopup]));
+register(new VtuProviderAdapter('quicklysim', 'QuicklySIM', [...ADAPTER_SERVICE_SUPPORT.quicklysim]));
+register(new VtuProviderAdapter('generic', 'Generic JSON API', [...ADAPTER_SERVICE_SUPPORT.generic]));
 register(new PayVesselProviderAdapter());
 register(new MockProviderAdapter());
 

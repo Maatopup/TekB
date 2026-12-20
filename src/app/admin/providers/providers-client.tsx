@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Loader2, Plug, Plus, RefreshCw, Save, Server, Settings2, ShieldAlert, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Loader2, Plug, Plus, RefreshCw, Save, Server, Settings2, ShieldAlert, X, Zap } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import { useToast } from '@/components/toast';
 import { PROVIDER_CREDENTIAL_FIELDS } from '@/lib/providers/presets';
+import { adapterSupportsService } from '@/lib/providers/capabilities';
 
 interface Provider {
   id: string;
@@ -32,9 +33,13 @@ interface ProviderService {
   service: string;
   enabled: boolean;
   priority: number;
+  /** Local-only row created from the assign dropdown, not saved yet. */
+  pending?: boolean;
+  /** Marked for deletion; sent to the API with remove: true on save. */
+  remove?: boolean;
 }
 
-const SERVICES = ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'];
+const SERVICES = ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'] as const;
 const ADAPTERS = [
   { value: 'mock', label: 'Sandbox simulator (mock)', kind: 'VTU' },
   { value: 'tekbhub', label: 'TekB Hub', kind: 'VTU' },
@@ -248,7 +253,7 @@ export function ProvidersClient() {
       map.set(
         service,
         services
-          .filter((row) => row.service === service)
+          .filter((row) => row.service === service && !row.remove)
           .sort((a, b) => a.priority - b.priority),
       );
     }
@@ -259,12 +264,51 @@ export function ProvidersClient() {
     setServices((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
+  function assignProvider(service: string, providerId: string) {
+    const existing = services.find((row) => row.providerId === providerId && row.service === service);
+    if (existing) {
+      updateRoute(existing.id, { remove: false, enabled: true });
+      return;
+    }
+    const rows = services.filter((row) => row.service === service && !row.remove);
+    const priority = rows.length > 0 ? Math.max(...rows.map((row) => row.priority)) + 10 : 10;
+    setServices((current) => [
+      ...current,
+      {
+        id: `pending-${service}-${providerId}`,
+        providerId,
+        service,
+        enabled: true,
+        priority,
+        pending: true,
+      },
+    ]);
+  }
+
+  function unassignRoute(route: ProviderService) {
+    setServices((current) =>
+      route.pending
+        ? current.filter((row) => row.id !== route.id)
+        : current.map((row) => (row.id === route.id ? { ...row, remove: true } : row)),
+    );
+  }
+
   async function saveRoutes() {
     setSavingRoutes(true);
     try {
       const payload = services
-        .filter((row) => SERVICES.includes(row.service))
-        .map((row) => ({ providerId: row.providerId, service: row.service, enabled: row.enabled, priority: row.priority }));
+        .filter((row) => (SERVICES as readonly string[]).includes(row.service))
+        .map((row) => ({
+          providerId: row.providerId,
+          service: row.service,
+          enabled: row.enabled,
+          priority: row.priority,
+          ...(row.remove ? { remove: true } : {}),
+        }));
+      if (payload.length === 0) {
+        toast({ title: 'No provider routes to save', description: 'Assign a provider to a service first.', tone: 'error' });
+        return;
+      }
       await api('/api/admin/routing', { method: 'PATCH', json: { routes: payload } });
       toast({ title: 'Routing saved', description: 'Failover order updated instantly.', tone: 'success' });
       void load();
@@ -345,25 +389,47 @@ export function ProvidersClient() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3">
           <div>
             <p className="text-[13px] font-bold text-ink-900">Smart routing & failover</p>
-            <p className="text-[11px] text-ink-500">Lower priority runs first. On failure we automatically try the next healthy provider.</p>
+            <p className="text-[11px] text-ink-500">Assign any compatible provider to each service. Lower priority runs first; on failure we try the next healthy provider.</p>
           </div>
           <Button size="sm" onClick={saveRoutes} loading={savingRoutes}><Save className="h-3.5 w-3.5" /> Save routing</Button>
         </div>
         <div className="divide-y divide-ink-100">
           {SERVICES.map((service) => {
             const rows = routesByService.get(service) ?? [];
+            const assignedIds = new Set(rows.map((row) => row.providerId));
+            const availableProviders = providers.filter(
+              (provider) =>
+                provider.kind === 'VTU' &&
+                !assignedIds.has(provider.id) &&
+                adapterSupportsService(provider.adapterKey, service),
+            );
             return (
               <div key={service} className="p-4">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Zap className="h-3.5 w-3.5 text-brand-600" />
                   <p className="text-[12px] font-bold text-ink-900">{service.replace('_', ' ')}</p>
-                  {rows.length === 0 ? <span className="text-[10px] text-ink-400">no provider mapped</span> : null}
+                  {rows.length === 0 ? (
+                    <span className="badge badge-warning !text-[9px]">no provider assigned</span>
+                  ) : (
+                    <span className="text-[10px] text-ink-400">
+                      {rows.filter((row) => row.enabled).length} of {rows.length} enabled
+                    </span>
+                  )}
                 </div>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {rows.map((route) => {
                     const provider = providers.find((p) => p.id === route.providerId);
+                    const supported = provider
+                      ? adapterSupportsService(provider.adapterKey, service)
+                      : false;
                     return (
-                      <div key={route.id} className="flex items-center gap-2 rounded-lg border border-ink-200 px-2.5 py-2">
+                      <div
+                        key={route.id}
+                        className={cn(
+                          'flex items-center gap-2 rounded-lg border px-2.5 py-2',
+                          supported ? 'border-ink-200' : 'border-amber-300 bg-amber-50/60',
+                        )}
+                      >
                         <input
                           type="checkbox"
                           checked={route.enabled}
@@ -373,7 +439,11 @@ export function ProvidersClient() {
                         />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[11px] font-semibold text-ink-800">{provider?.name ?? 'Provider'}</p>
-                          <p className="text-[9px] text-ink-400">{provider?.healthStatus.toLowerCase() ?? 'unknown'}</p>
+                          <p className={cn('text-[9px]', supported ? 'text-ink-400' : 'font-semibold text-amber-700')}>
+                            {supported
+                              ? `${provider?.healthStatus.toLowerCase() ?? 'unknown'}${route.pending ? ' · unsaved' : ''}`
+                              : 'adapter cannot vend this service'}
+                          </p>
                         </div>
                         <input
                           type="number"
@@ -384,10 +454,40 @@ export function ProvidersClient() {
                           className="w-14 rounded-md border border-ink-200 px-1.5 py-1 text-center text-[10.5px]"
                           aria-label="Priority"
                         />
+                        <button
+                          type="button"
+                          onClick={() => unassignRoute(route)}
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                          aria-label={`Remove ${provider?.name ?? 'provider'} from ${service}`}
+                          title="Remove assignment"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     );
                   })}
                 </div>
+                {availableProviders.length > 0 ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <select
+                      value=""
+                      onChange={(event) => {
+                        if (event.target.value) assignProvider(service, event.target.value);
+                      }}
+                      className="select h-8 w-full max-w-[240px] py-1 text-[11px]"
+                      aria-label={`Assign a provider to ${service}`}
+                    >
+                      <option value="">Assign a provider…</option>
+                      {availableProviders.map((provider) => (
+                        <option key={provider.id} value={provider.id}>
+                          {provider.name}
+                          {provider.status !== 'ACTIVE' ? ` (${provider.status.toLowerCase()})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[10px] text-ink-400">Saved with the routing changes.</span>
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -410,7 +510,18 @@ export function ProvidersClient() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Provider name" htmlFor="p-name"><Input id="p-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="TekB Hub" /></Field>
           <Field label="Adapter" htmlFor="p-adapter">
-            <Select id="p-adapter" value={form.adapterKey} onChange={(e) => setForm({ ...form, adapterKey: e.target.value })}>
+            <Select
+              id="p-adapter"
+              value={form.adapterKey}
+              onChange={(e) => {
+                const adapterKey = e.target.value;
+                setForm({
+                  ...form,
+                  adapterKey,
+                  services: SERVICES.filter((service) => adapterSupportsService(adapterKey, service)),
+                });
+              }}
+            >
               {ADAPTERS.map((adapter) => <option key={adapter.value} value={adapter.value}>{adapter.label}</option>)}
             </Select>
           </Field>
@@ -427,7 +538,7 @@ export function ProvidersClient() {
         <div className="mt-3">
           <p className="label">Services</p>
           <div className="flex flex-wrap gap-2">
-            {SERVICES.map((service) => (
+            {SERVICES.filter((service) => adapterSupportsService(form.adapterKey, service)).map((service) => (
               <button
                 key={service}
                 type="button"
@@ -438,6 +549,9 @@ export function ProvidersClient() {
               </button>
             ))}
           </div>
+          {adapterSupportsService(form.adapterKey, 'DATA') ? null : (
+            <p className="mt-2 text-[10.5px] text-ink-500">This provider does not vend VTU services.</p>
+          )}
         </div>
         {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
       </Modal>

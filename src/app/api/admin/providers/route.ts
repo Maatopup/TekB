@@ -6,6 +6,7 @@ import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { providerSchema } from '@/lib/validation';
 import { encryptJson } from '@/lib/crypto';
 import { defaultProviderConfig } from '@/lib/providers/presets';
+import { adapterSupportsService } from '@/lib/providers/capabilities';
 import { ALL_SERVICES } from '@/lib/providers/presets';
 import { writeAudit } from '@/lib/audit';
 import { z } from 'zod';
@@ -87,12 +88,23 @@ export const POST = withApi(async (request) => {
       .returning();
 
     if (body.kind === 'VTU') {
+      const unsupported = (body.services ?? []).filter(
+        (item) => !adapterSupportsService(body.adapterKey, item.service),
+      );
+      if (unsupported.length > 0) {
+        throw new ApiError(
+          422,
+          `${body.name} cannot vend ${unsupported.map((item) => item.service.replace('_', ' ').toLowerCase()).join(', ')}`,
+          'unsupported_service',
+        );
+      }
+
       const serviceList =
         body.services && body.services.length > 0
           ? body.services
-          : ALL_SERVICES.filter((service) =>
-              body.adapterKey === 'quicklysim' ? ['DATA', 'AIRTIME'].includes(service) : true,
-            ).map((service, index) => ({ service, enabled: true, priority: 10 + index }));
+          : ALL_SERVICES.filter((service) => adapterSupportsService(body.adapterKey, service)).map(
+              (service, index) => ({ service, enabled: true, priority: 10 + index }),
+            );
       for (const item of serviceList) {
         await tx.insert(providerServices).values({
           tenantId: auth.tenant.id,

@@ -3,6 +3,7 @@ import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
+import { adapterSupportsService } from '@/lib/providers/capabilities';
 import { z } from 'zod';
 import { writeAudit } from '@/lib/audit';
 
@@ -17,10 +18,11 @@ const schema = z.object({
         service: z.enum(['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN']),
         enabled: z.boolean(),
         priority: z.coerce.number().int().min(1).max(999),
+        remove: z.boolean().optional(),
       }),
     )
     .min(1)
-    .max(100),
+    .max(300),
 });
 
 export const PATCH = withApi(async (request) => {
@@ -30,21 +32,49 @@ export const PATCH = withApi(async (request) => {
   await withTransaction(async (tx) => {
     for (const route of body.routes) {
       const [provider] = await tx
-        .select({ id: providers.id })
+        .select({ id: providers.id, name: providers.name, kind: providers.kind, adapterKey: providers.adapterKey })
         .from(providers)
         .where(and(eq(providers.id, route.providerId), eq(providers.tenantId, auth.tenant.id)))
         .limit(1);
       if (!provider) continue;
+
+      if (route.remove) {
+        await tx
+          .delete(providerServices)
+          .where(
+            and(
+              eq(providerServices.tenantId, auth.tenant.id),
+              eq(providerServices.providerId, route.providerId),
+              eq(providerServices.service, route.service),
+            ),
+          );
+        continue;
+      }
+
+      if (provider.kind !== 'VTU') {
+        throw new ApiError(422, `${provider.name} is not a VTU provider and cannot vend services`, 'provider_not_vtu');
+      }
+
       const [existing] = await tx
         .select({ id: providerServices.id })
         .from(providerServices)
         .where(
           and(
+            eq(providerServices.tenantId, auth.tenant.id),
             eq(providerServices.providerId, route.providerId),
             eq(providerServices.service, route.service),
           ),
         )
         .limit(1);
+
+      if (!existing && !adapterSupportsService(provider.adapterKey, route.service)) {
+        throw new ApiError(
+          422,
+          `${provider.name} cannot vend ${route.service.replace('_', ' ').toLowerCase()}`,
+          'unsupported_service',
+        );
+      }
+
       if (existing) {
         await tx
           .update(providerServices)
@@ -74,4 +104,3 @@ export const PATCH = withApi(async (request) => {
   return ok({ updated: body.routes.length });
 });
 
-void ApiError;
