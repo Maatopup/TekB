@@ -27,10 +27,10 @@ export const GET = withApi(async () => {
         where tenant_id = ?
           and service = 'DATA'
           and network is not null
-          and created_at >= datetime('now', '-2 hours')
+          and created_at >= ?
         group by network`,
     )
-    .all(auth.tenant.id) as unknown as StatusRow[];
+    .all(auth.tenant.id, Date.now() - 2 * 60 * 60 * 1000) as unknown as StatusRow[];
 
   const byNetwork = new Map(rows.map((row) => [row.network.toUpperCase(), row]));
   const maintenance = Boolean(auth.tenant.maintenanceMode);
