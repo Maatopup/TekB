@@ -488,10 +488,14 @@ export async function purchase(
     const providerProductCode =
       prepared.providerCodes[route.provider.id] ??
       prepared.providerCodes[route.provider.slug] ??
+      prepared.providerCodes.primary ??
       prepared.planCode ??
       null;
     const providerBillerCode = prepared.billerProviderCodes
-      ? prepared.billerProviderCodes[route.provider.id] ?? prepared.billerProviderCodes[route.provider.slug] ?? prepared.billerCode
+      ? prepared.billerProviderCodes[route.provider.id] ??
+        prepared.billerProviderCodes[route.provider.slug] ??
+        prepared.billerProviderCodes.primary ??
+        prepared.billerCode
       : prepared.billerCode;
 
     let result: ProviderResult;

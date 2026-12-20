@@ -48,6 +48,22 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
 
   async purchase(request: ProviderRequest): Promise<ProviderResult> {
     const { provider, config, credentials } = request;
+    const service = request.transaction.service;
+    const network = request.transaction.network ?? '';
+    const networkCodes = (config.networkCodes ?? {}) as Record<string, string>;
+    const networkMapped = Boolean(networkCodes[network] ?? networkCodes[network.toUpperCase()]);
+
+    if (config.requireNetworkCodes && (service === 'DATA' || service === 'AIRTIME') && !networkMapped) {
+      return {
+        outcome: 'FAILED',
+        message: `Network ID missing for ${network || 'this network'}. Add networkCodes to the provider config (for example {"MTN":"1","GLO":"2","AIRTEL":"3","9MOBILE":"4"}) using the IDs from the provider dashboard.`,
+        latencyMs: 0,
+        httpStatus: 0,
+        definitive: true,
+        errorCode: 'network_mapping_missing',
+      };
+    }
+
     const timeoutMs = this.timeoutFor(config);
     const url = resolveUrl(provider, config, request.transaction.service);
     const headers = buildAuthHeaders(credentials, config);
@@ -92,7 +108,7 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       service: request.service,
     };
     const body: Record<string, unknown> = {};
-    const mapping = mappings.request ?? {};
+    const mapping = mappings.requestByService?.[request.service] ?? mappings.request ?? {};
     if (Object.keys(mapping).length > 0) {
       for (const [canonicalField, providerField] of Object.entries(mapping)) {
         if (providerField && canonicalField in canonical) {
@@ -143,6 +159,17 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     if (!provider.baseUrl) {
       return { ok: false, message: 'Add the provider base URL first', latencyMs: 0 };
     }
+
+    const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
+    const authType = (config.authType as string | undefined) ?? 'bearer';
+    if (authType !== 'none' && !token) {
+      return {
+        ok: false,
+        message: 'Add the provider API key first, then run the connection test.',
+        latencyMs: 0,
+      };
+    }
+
     const testPath = (config.testEndpoint as string) ?? '/';
     const url = testPath.startsWith('http')
       ? testPath
@@ -152,19 +179,63 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     if (result.error) {
       return { ok: false, message: result.error, latencyMs: result.latencyMs };
     }
-    if (result.status === 401 || result.status === 403) {
+
+    const payload = result.payload as Record<string, unknown> | null;
+    const providerMessage = firstDefined(
+      asString(getPath(payload, 'msg')),
+      asString(getPath(payload, 'message')),
+      asString(getPath(payload, 'error')),
+      asString(getPath(payload, 'data.message')),
+    );
+    const suffix = providerMessage ? `: ${providerMessage}` : '';
+
+    if (result.status === 401) {
       return {
         ok: false,
-        message: `Provider rejected the credentials (HTTP ${result.status}). Check the API token.`,
+        message: `Provider rejected the API key (HTTP 401)${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
-    const reachable = result.status > 0 && result.status < 500;
+    if (result.status === 403) {
+      return {
+        ok: false,
+        message: `The API key was accepted but access is forbidden (HTTP 403)${suffix}`,
+        latencyMs: result.latencyMs,
+      };
+    }
+    if (result.status === 404) {
+      return {
+        ok: false,
+        message: `Test endpoint not found (HTTP 404) at ${testPath}. Check the configured test endpoint.`,
+        latencyMs: result.latencyMs,
+      };
+    }
+    if (result.status === 429) {
+      return {
+        ok: false,
+        message: `Provider is rate limiting this server (HTTP 429)${suffix}`,
+        latencyMs: result.latencyMs,
+      };
+    }
+    if (result.status >= 500) {
+      return {
+        ok: false,
+        message: `Provider server error (HTTP ${result.status})${suffix}`,
+        latencyMs: result.latencyMs,
+      };
+    }
+    if (result.status >= 400) {
+      // 400/405/422 from an auth-gated endpoint means the token got past
+      // authentication and the provider is complaining about the test payload.
+      return {
+        ok: true,
+        message: `API reachable and the API key was accepted (HTTP ${result.status})${suffix}`,
+        latencyMs: result.latencyMs,
+      };
+    }
     return {
-      ok: reachable,
-      message: reachable
-        ? `Reachable (HTTP ${result.status}). Validate credentials with a sandbox transaction.`
-        : `Provider returned HTTP ${result.status}`,
+      ok: true,
+      message: `API reachable and the API key was accepted (HTTP ${result.status})${suffix}`,
       latencyMs: result.latencyMs,
     };
   }

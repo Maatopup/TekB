@@ -7,6 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import { useToast } from '@/components/toast';
+import { PROVIDER_CREDENTIAL_FIELDS } from '@/lib/providers/presets';
 
 interface Provider {
   id: string;
@@ -49,6 +50,62 @@ const HEALTH: Record<string, string> = {
   UNKNOWN: 'badge-neutral',
 };
 
+function credentialsFor(adapterKey: string, values: Record<string, string>): Record<string, string> {
+  const fields = PROVIDER_CREDENTIAL_FIELDS[adapterKey] ?? [];
+  return Object.fromEntries(
+    fields.map((field) => [field.key, values[field.key] ?? '']).filter(([, value]) => value),
+  );
+}
+
+function CredentialFields({
+  adapterKey,
+  values,
+  onChange,
+  compact = false,
+}: {
+  adapterKey: string;
+  values: Record<string, string>;
+  onChange: (key: string, value: string) => void;
+  compact?: boolean;
+}) {
+  const fields = PROVIDER_CREDENTIAL_FIELDS[adapterKey] ?? [];
+  if (fields.length === 0) {
+    return (
+      <p className={cn('text-[11px] text-ink-500', compact ? 'mt-2' : 'mt-3')}>
+        This adapter does not need API credentials.
+      </p>
+    );
+  }
+  return (
+    <div className={cn('rounded-xl border border-ink-100 bg-ink-50/60 p-3', compact ? 'mt-2' : 'mt-3')}>
+      <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">
+        {adapterKey === 'maatopup' ? 'Maatopup API key' : 'API credentials'}
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        {fields.map((field) => (
+          <Field key={field.key} label={field.label} htmlFor={`cred-${compact ? 'edit' : 'add'}-${field.key}`} hint={field.hint}>
+            <Input
+              id={`cred-${compact ? 'edit' : 'add'}-${field.key}`}
+              type="password"
+              autoComplete="new-password"
+              value={values[field.key] ?? ''}
+              onChange={(event) => onChange(field.key, event.target.value)}
+              placeholder={compact ? 'Leave blank to keep current' : field.label}
+            />
+          </Field>
+        ))}
+      </div>
+      {adapterKey === 'maatopup' ? (
+        <p className="mt-2 text-[10.5px] leading-relaxed text-ink-500">
+          Network IDs are required for data and airtime. Add them in Advanced config as
+          <code className="mx-1 rounded bg-white px-1 py-0.5 font-mono text-[10px] text-ink-700">networkCodes</code>
+          using the IDs shown in your Maatopup dashboard.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProvidersClient() {
   const { toast } = useToast();
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -65,11 +122,9 @@ export function ProvidersClient() {
     slug: '',
     adapterKey: 'mock',
     baseUrl: '',
-    apiKey: '',
-    secretKey: '',
-    token: '',
     config: '{}',
     services: ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'],
+    credentials: {} as Record<string, string>,
   });
 
   const load = useCallback(async () => {
@@ -106,18 +161,14 @@ export function ProvidersClient() {
           kind: 'VTU',
           status: 'ACTIVE',
           baseUrl: form.baseUrl || undefined,
-          credentials: {
-            ...(form.apiKey ? { apiKey: form.apiKey } : {}),
-            ...(form.secretKey ? { secretKey: form.secretKey } : {}),
-            ...(form.token ? { token: form.token } : {}),
-          },
+          credentials: credentialsFor(form.adapterKey, form.credentials),
           config: JSON.parse(form.config || '{}'),
           services: form.services.map((service, index) => ({ service, enabled: true, priority: 10 + index })),
         },
       });
       toast({ title: 'Provider connected', tone: 'success' });
       setAddOpen(false);
-      setForm({ name: '', slug: '', adapterKey: 'mock', baseUrl: '', apiKey: '', secretKey: '', token: '', config: '{}', services: [...SERVICES] });
+      setForm({ name: '', slug: '', adapterKey: 'mock', baseUrl: '', config: '{}', services: [...SERVICES], credentials: {} });
       void load();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not add provider');
@@ -128,8 +179,15 @@ export function ProvidersClient() {
 
   async function saveProvider() {
     if (!editing) return;
-    setBusyId(editing.id);
     setError(null);
+    let parsedConfig: Record<string, unknown>;
+    try {
+      parsedConfig = JSON.parse(form.config || '{}') as Record<string, unknown>;
+    } catch {
+      setError('Provider config must be valid JSON');
+      return;
+    }
+    setBusyId(editing.id);
     try {
       await api(`/api/admin/providers/${editing.id}`, {
         method: 'PATCH',
@@ -137,8 +195,9 @@ export function ProvidersClient() {
           name: editing.name,
           baseUrl: editing.baseUrl ?? '',
           status: editing.status,
-          ...(form.apiKey || form.secretKey || form.token
-            ? { credentials: { ...(form.apiKey ? { apiKey: form.apiKey } : {}), ...(form.secretKey ? { secretKey: form.secretKey } : {}), ...(form.token ? { token: form.token } : {}) } }
+          config: parsedConfig,
+          ...(Object.values(credentialsFor(editing.adapterKey, form.credentials)).some(Boolean)
+            ? { credentials: credentialsFor(editing.adapterKey, form.credentials) }
             : {}),
         },
       });
@@ -269,7 +328,7 @@ export function ProvidersClient() {
                 <Button size="sm" variant="outline" onClick={() => testProvider(provider)} loading={busyId === provider.id} icon={busyId !== provider.id ? <Activity className="h-3.5 w-3.5" /> : undefined}>
                   Test
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => { setEditing(provider); setError(null); setForm((f) => ({ ...f, apiKey: '', secretKey: '', token: '' })); }}>
+                <Button size="sm" variant="ghost" onClick={() => { setEditing(provider); setError(null); setForm((f) => ({ ...f, credentials: {}, config: JSON.stringify(provider.configJson ?? {}, null, 2) })); }}>
                   <Settings2 className="h-3.5 w-3.5" /> Configure
                 </Button>
                 <Button size="sm" variant={provider.status === 'ACTIVE' ? 'ghost' : 'primary'} onClick={() => toggleStatus(provider)}>
@@ -354,11 +413,13 @@ export function ProvidersClient() {
               {ADAPTERS.map((adapter) => <option key={adapter.value} value={adapter.value}>{adapter.label}</option>)}
             </Select>
           </Field>
-          <Field label="Base URL (optional)" htmlFor="p-url"><Input id="p-url" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://provider.com" /></Field>
-          <Field label="API key / token" htmlFor="p-key"><Input id="p-key" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} /></Field>
-          <Field label="Secret key" htmlFor="p-secret"><Input id="p-secret" value={form.secretKey} onChange={(e) => setForm({ ...form, secretKey: e.target.value })} /></Field>
-          <Field label="Token (if used)" htmlFor="p-token"><Input id="p-token" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} /></Field>
+          <Field label="Base URL (optional)" htmlFor="p-url" className="sm:col-span-2"><Input id="p-url" value={form.baseUrl} onChange={(e) => setForm({ ...form, baseUrl: e.target.value })} placeholder="https://provider.com" /></Field>
         </div>
+        <CredentialFields
+          adapterKey={form.adapterKey}
+          values={form.credentials}
+          onChange={(key, value) => setForm((current) => ({ ...current, credentials: { ...current.credentials, [key]: value } }))}
+        />
         <Field label="Advanced config (JSON)" htmlFor="p-config" hint="Endpoint paths and field mappings — prefilled from adapter presets" className="mt-3">
           <textarea id="p-config" rows={4} className="input font-mono text-[11px]" value={form.config} onChange={(e) => setForm({ ...form, config: e.target.value })} />
         </Field>
@@ -403,13 +464,28 @@ export function ProvidersClient() {
                 <option value="MAINTENANCE">Maintenance</option>
               </Select>
             </Field>
+            <Field
+              label="Advanced config (JSON)"
+              htmlFor="e-config"
+              hint="Endpoints, auth header, field mappings and provider network IDs."
+            >
+              <textarea
+                id="e-config"
+                rows={7}
+                className="input font-mono text-[11px]"
+                value={form.config}
+                onChange={(event) => setForm({ ...form, config: event.target.value })}
+              />
+            </Field>
             <div className="rounded-xl bg-ink-50 p-3">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Replace credentials</p>
-              <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                <Input placeholder="API key" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
-                <Input placeholder="Secret key" value={form.secretKey} onChange={(e) => setForm({ ...form, secretKey: e.target.value })} />
-                <Input placeholder="Token" value={form.token} onChange={(e) => setForm({ ...form, token: e.target.value })} />
-              </div>
+              <p className="mt-0.5 text-[10.5px] text-ink-500">Only the credentials this provider needs are shown.</p>
+              <CredentialFields
+                adapterKey={editing.adapterKey}
+                values={form.credentials}
+                compact
+                onChange={(key, value) => setForm((current) => ({ ...current, credentials: { ...current.credentials, [key]: value } }))}
+              />
             </div>
             {error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
           </div>

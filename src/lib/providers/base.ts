@@ -215,7 +215,12 @@ export function buildAuthHeaders(
     Accept: 'application/json',
   };
   const authType = (config.authType as string | undefined) ?? 'bearer';
-  const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
+  // API-key providers use the `apiKey` field first; older configs may still
+  // carry the same value in `token`, so keep that as a fallback.
+  const token =
+    authType === 'api-key'
+      ? credentials.apiKey ?? credentials.token ?? credentials.publicKey ?? ''
+      : credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
   const secret = credentials.apiSecret ?? credentials.secret ?? credentials.privateKey ?? '';
 
   switch (authType) {
@@ -253,21 +258,36 @@ export function buildRequestBody(
   const amountValue =
     amountUnit === 'kobo' ? request.transaction.amount : Math.round(request.transaction.amount) / 100;
 
+  const accountNumber = request.transaction.recipient;
+  const rawNetwork = request.transaction.network ?? '';
+  // Some providers (Maatopup included) identify networks by a numeric ID that
+  // is only visible in the provider dashboard. Admins can map it below; the
+  // network name is the fallback so unmapped tenants still fail loudly at the
+  // provider instead of silently using the wrong network.
+  const networkCodes = (config.networkCodes ?? {}) as Record<string, string>;
+  const network =
+    networkCodes[rawNetwork] ?? networkCodes[rawNetwork.toUpperCase()] ?? rawNetwork;
+
   const canonical: Record<string, unknown> = {
-    network: request.transaction.network ?? '',
-    phone: request.transaction.recipient,
-    recipient: request.transaction.recipient,
+    network,
+    phone: accountNumber,
+    recipient: accountNumber,
+    meterNumber: accountNumber,
+    smartcardNumber: accountNumber,
     amount: amountValue,
     plan: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
     planCode: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
     biller: request.transaction.providerBillerCode ?? request.transaction.billerCode ?? '',
     meterType: request.transaction.meterType ?? '',
     reference: request.transaction.reference,
+    quantity: 1,
+    airtimeType: 'VTU',
     callbackUrl: (config.callbackUrl as string) ?? '',
   };
 
   const body: Record<string, unknown> = {};
-  const mapping = mappings.request ?? {};
+  const mapping =
+    mappings.requestByService?.[request.transaction.service] ?? mappings.request ?? {};
   if (Object.keys(mapping).length === 0) {
     return { ...canonical };
   }
@@ -277,6 +297,60 @@ export function buildRequestBody(
     }
   }
   return body;
+}
+
+/**
+ * Turns Node's opaque `fetch failed` into an actionable message without
+ * leaking credentials or query strings. The most common causes in production
+ * are DNS failures, an outbound firewall, or a TLS handshake rejected by the
+ * provider's host.
+ */
+export function describeFetchFailure(error: unknown, url: string): string {
+  const err = error as Error & { cause?: unknown };
+  let host = url;
+  try {
+    const parsed = new URL(url);
+    host = parsed.host || url;
+  } catch {
+    /* keep the raw value */
+  }
+
+  if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+    return `Request to ${host} timed out before the provider replied.`;
+  }
+
+  const cause = (err?.cause ?? {}) as { code?: string; message?: string; errno?: number };
+  const code = cause.code || (cause.errno ? String(cause.errno) : '');
+  const detail = err?.message || 'fetch failed';
+
+  let hint = '';
+  switch (code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      hint = 'DNS lookup failed. Check the base URL or this server\'s DNS.';
+      break;
+    case 'ECONNREFUSED':
+      hint = 'The host refused the connection. Check the base URL and port.';
+      break;
+    case 'ECONNRESET':
+    case 'EPIPE':
+      hint = 'The connection was reset. The provider may be blocking this server.';
+      break;
+    case 'CERT_HAS_EXPIRED':
+    case 'DEPTH_ZERO_SELF_SIGNED_CERT':
+    case 'UNABLE_TO_VERIFY_LEAF_SIGNATURE':
+    case 'ERR_TLS_CERT_ALTNAME_INVALID':
+      hint = 'TLS certificate validation failed for the provider host.';
+      break;
+    case 'ETIMEDOUT':
+      hint = 'The network connection timed out.';
+      break;
+    default:
+      hint =
+        'The server could not complete an outbound HTTPS request. Check this host\'s internet access, firewall allowlist and DNS.';
+  }
+
+  return `Could not reach ${host} (${code || detail}). ${hint}`;
 }
 
 export async function postJson(
@@ -307,7 +381,7 @@ export async function postJson(
       status: 0,
       payload: null,
       latencyMs: Date.now() - started,
-      error: (error as Error).name === 'TimeoutError' ? 'Provider timed out' : (error as Error).message,
+      error: describeFetchFailure(error, url),
     };
   }
 }
@@ -338,7 +412,7 @@ export async function getJson(
       status: 0,
       payload: null,
       latencyMs: Date.now() - started,
-      error: (error as Error).name === 'TimeoutError' ? 'Provider timed out' : (error as Error).message,
+      error: describeFetchFailure(error, url),
     };
   }
 }

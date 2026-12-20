@@ -132,13 +132,16 @@ export async function testProviderConnection(provider: ProviderRow) {
   if (!adapter) return { ok: false, message: `No adapter registered for ${provider.adapterKey}`, latencyMs: 0 };
   const credentials = decryptJson<Record<string, string>>(provider.credentialsEncrypted, {});
   const result = await adapter.testConnection(provider, credentials);
+  // A DNS/TLS/egress failure says nothing about the provider's health, so log
+  // it without counting towards the routing circuit breaker.
+  const networkFailure = /Could not reach|timed out before the provider/i.test(result.message);
   await recordProviderHealth({
     tenantId: provider.tenantId,
     providerId: provider.id,
     success: result.ok,
     latencyMs: result.latencyMs,
     error: result.ok ? null : result.message,
-    definitive: true,
+    definitive: !networkFailure,
   });
   return result;
 }

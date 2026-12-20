@@ -53,7 +53,11 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
       // transaction lookups use /api/transaction/status.
       return {
         baseUrl: 'https://maatopup.com',
-        authType: 'bearer',
+        // Maatopup authenticates with a single API token sent in the
+        // Authorization header. Its API does not use a Bearer prefix and has
+        // no separate secret key, so the value must be sent verbatim.
+        authType: 'api-key',
+        apiKeyHeader: 'Authorization',
         timeoutMs: 20000,
         endpoints: {
           DATA: '/api/data',
@@ -69,7 +73,53 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
         },
         statusEndpoint: '/api/transaction/status?reference={reference}',
         testEndpoint: '/api/transaction/status',
-        mappings: { ...commonMappings },
+        // Maatopup validates the numeric network ID, not the network name, and
+        // silently falls back to its first network when the value is not an
+        // integer. Require an explicit mapping so we never send MTN traffic to
+        // the wrong network.
+        requireNetworkCodes: true,
+        // Maatopup's published API expects `ref` and service-specific field
+        // names (`data_plan`, `provider`, `meternumber`, `iucnumber`).
+        mappings: {
+          ...commonMappings,
+          messagePath: 'msg',
+          referencePath: 'ref',
+          requestByService: {
+            DATA: {
+              network: 'network',
+              phone: 'phone',
+              plan: 'data_plan',
+              reference: 'ref',
+            },
+            AIRTIME: {
+              network: 'network',
+              phone: 'phone',
+              amount: 'amount',
+              airtimeType: 'airtime_type',
+              reference: 'ref',
+            },
+            ELECTRICITY: {
+              biller: 'provider',
+              phone: 'phone',
+              recipient: 'meternumber',
+              amount: 'amount',
+              meterType: 'metertype',
+              reference: 'ref',
+            },
+            CABLE: {
+              biller: 'provider',
+              phone: 'phone',
+              recipient: 'iucnumber',
+              plan: 'plan',
+              reference: 'ref',
+            },
+            EXAM_PIN: {
+              plan: 'provider',
+              quantity: 'quantity',
+              reference: 'ref',
+            },
+          },
+        },
         amountUnit: 'naira',
       };
     case 'quicklysim':
@@ -110,8 +160,11 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; lab
     { key: 'apiKey', label: 'API key (if required)' },
   ],
   maatopup: [
-    { key: 'apiKey', label: 'API token', hint: 'Maatopup dashboard → Developer → API token' },
-    { key: 'token', label: 'Bearer token (if different)' },
+    {
+      key: 'apiKey',
+      label: 'API key',
+      hint: 'Maatopup dashboard → Developer → API key. This is the only credential Maatopup needs.',
+    },
   ],
   quicklysim: [
     { key: 'apiKey', label: 'API key', hint: 'QuicklySIM → API access' },

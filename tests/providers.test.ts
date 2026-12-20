@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildAuthHeaders, buildRequestBody, describeFetchFailure } from '../src/lib/providers/base';
+import {
+  PROVIDER_CREDENTIAL_FIELDS,
+  defaultProviderConfig,
+} from '../src/lib/providers/presets';
+import type { ProviderRequest } from '../src/lib/types';
+
+function maatopupRequest(service: ProviderRequest['transaction']['service']) {
+  return {
+    transaction: {
+      reference: 'DAT-ABC123-XYZ',
+      service,
+      recipient: '08031234567',
+      amount: 70_000,
+      network: 'MTN',
+      planCode: 'MTN-1GB',
+      providerProductCode: 'MTN_DT_1GB',
+      providerBillerCode: '2',
+      meterType: 'prepaid',
+    },
+  } as ProviderRequest;
+}
+
+test('Maatopup asks for a single API key', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.maatopup;
+  assert.equal(fields.length, 1);
+  assert.equal(fields[0].key, 'apiKey');
+});
+
+test('Maatopup sends the API key verbatim in the Authorization header', () => {
+  const config = defaultProviderConfig('maatopup');
+  const headers = buildAuthHeaders({ apiKey: 'mp_live_123' }, config as Record<string, unknown>);
+  assert.equal(headers.Authorization, 'mp_live_123');
+  assert.equal(headers.authorization, undefined);
+});
+
+test('Maatopup data requests use the documented field names', () => {
+  const config = defaultProviderConfig('maatopup');
+  const body = buildRequestBody(maatopupRequest('DATA'), config as Record<string, unknown>);
+  assert.deepEqual(body, {
+    network: 'MTN',
+    phone: '08031234567',
+    data_plan: 'MTN_DT_1GB',
+    ref: 'DAT-ABC123-XYZ',
+  });
+});
+
+test('network codes can map names to provider IDs', () => {
+  const config = { ...defaultProviderConfig('maatopup'), networkCodes: { MTN: '1' } };
+  const body = buildRequestBody(maatopupRequest('DATA'), config as Record<string, unknown>);
+  assert.equal(body.network, '1');
+});
+
+test('cable requests use iucnumber and provider', () => {
+  const config = defaultProviderConfig('maatopup');
+  const request = maatopupRequest('CABLE');
+  request.transaction.recipient = '7032104567';
+  const body = buildRequestBody(request, config as Record<string, unknown>);
+  assert.equal(body.iucnumber, '7032104567');
+  assert.equal(body.provider, '2');
+  assert.equal(body.plan, 'MTN_DT_1GB');
+  assert.equal(body.ref, 'DAT-ABC123-XYZ');
+});
+
+test('network failures are explained instead of surfacing fetch failed', () => {
+  const error = Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+  const message = describeFetchFailure(error, 'https://maatopup.com/api/transaction/status');
+  assert.match(message, /Could not reach maatopup\.com/);
+  assert.match(message, /ENOTFOUND/);
+  assert.match(message, /DNS/);
+  assert.doesNotMatch(message, /^fetch failed$/);
+});
+
+test('Maatopup verification uses provider-specific field names', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['ELECTRICITY', 'CABLE']);
+  const originalFetch = globalThis.fetch;
+  const captured: { value?: { url: string; body: unknown } } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    return new Response(JSON.stringify({ status: 'success', customer_name: 'Ada Okafor' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    await adapter.verify({
+      provider: {
+        id: 'prv_maatopup',
+        baseUrl: 'https://maatopup.com',
+        configJson: defaultProviderConfig('maatopup'),
+      },
+      config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+      credentials: { apiKey: 'mp_live_123' },
+      service: 'ELECTRICITY',
+      billerCode: 'EKEDC',
+      providerBillerCode: '2',
+      recipient: '12345678901',
+      meterType: 'prepaid',
+    } as never);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.value?.url, 'https://maatopup.com/api/electricity/verify');
+  assert.deepEqual(captured.value?.body, {
+    provider: '2',
+    phone: '12345678901',
+    meternumber: '12345678901',
+    metertype: 'prepaid',
+  });
+});
+
+test('Maatopup refuses to send an unmapped network ID', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['DATA']);
+  const request = maatopupRequest('DATA');
+  const result = await adapter.purchase({
+    provider: {
+      id: 'prv_maatopup',
+      baseUrl: 'https://maatopup.com',
+      configJson: defaultProviderConfig('maatopup'),
+    },
+    config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+    credentials: { apiKey: 'mp_live_123' },
+    transaction: request.transaction,
+  } as never);
+  assert.equal(result.outcome, 'FAILED');
+  assert.equal(result.errorCode, 'network_mapping_missing');
+});

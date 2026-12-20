@@ -380,6 +380,8 @@ export type ProviderConfig = {
   verifyEndpoints?: Partial<Record<ServiceType, string>>;
   webhookSecretHeader?: string;
   mappings?: ProviderMappings;
+  /** Provider network identifiers, e.g. { MTN: '1', GLO: '2' }. */
+  networkCodes?: Record<string, string>;
   bankCodes?: string[];
   accountType?: 'STATIC' | 'DYNAMIC';
   businessId?: string;
@@ -389,6 +391,8 @@ export type ProviderConfig = {
 
 export type ProviderMappings = {
   request?: Record<string, string>;
+  /** Per-service overrides for `request` (electricity and cable use different fields). */
+  requestByService?: Partial<Record<ServiceType, Record<string, string>>>;
   successPath?: string;
   messagePath?: string;
   referencePath?: string;
