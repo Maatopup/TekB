@@ -39,6 +39,28 @@ export function normalizeStatus(value: unknown): string {
 
 const DEFAULT_SUCCESS_VALUES = ['success', 'successful', 'true', '1', '00', '0', '200', 'completed', 'complete', 'approved', 'delivered'];
 const DEFAULT_PENDING_VALUES = ['pending', 'processing', 'queued', 'initiated', 'awaiting'];
+const DEFAULT_FAILURE_VALUES = [
+  'failed',
+  'failure',
+  'error',
+  'declined',
+  'decline',
+  'rejected',
+  'reject',
+  'denied',
+  'cancelled',
+  'canceled',
+  'invalid',
+  'insufficient',
+  'insufficient_balance',
+  'insufficient_funds',
+  'not_successful',
+  'not successful',
+  'transaction failed',
+  'transaction_failed',
+  'false',
+  '-1',
+];
 
 export interface InterpretOptions {
   mappings?: ProviderMappings;
@@ -55,6 +77,8 @@ export function interpretProviderResponse(payload: unknown, options: InterpretOp
   const mappings = options.mappings ?? {};
   const successValues = (mappings.successValues ?? DEFAULT_SUCCESS_VALUES).map(normalizeStatus);
   const pendingValues = (mappings.pendingValues ?? DEFAULT_PENDING_VALUES).map(normalizeStatus);
+  const failureValues = (mappings.failureValues ?? DEFAULT_FAILURE_VALUES).map(normalizeStatus);
+  const canonicalFailureValues = failureValues.map((value) => value.replace(/[^a-z0-9-]/g, ''));
 
   const root = payload as Record<string, unknown> | null;
   const nested = (root?.data as Record<string, unknown> | undefined) ?? undefined;
@@ -138,6 +162,18 @@ export function interpretProviderResponse(payload: unknown, options: InterpretOp
     (root?.success === true && !pendingValues.includes(normalized)) ||
     (typeof bodyIndicator === 'string' && successValues.includes(bodyIndicator.toLowerCase()) && !pendingValues.includes(normalized));
 
+  // Many Nigerian VTU APIs answer HTTP 200 with {"status":"failed"} or
+  // {"success":false}. Treat those as definitive failures so the routing
+  // engine automatically switches to the next provider instead of parking the
+  // order as an unknown/pending transaction.
+  const canonicalStatus = normalized.replace(/[^a-z0-9-]/g, '');
+  const explicitFailure =
+    root?.success === false ||
+    failureValues.includes(normalized) ||
+    canonicalFailureValues.includes(canonicalStatus) ||
+    /^(failed|failure|error|declined|rejected|denied|cancelled|canceled)\b/.test(normalized) ||
+    /^[45]\d\d$/.test(normalized);
+
   if (pendingValues.includes(normalized)) {
     return {
       outcome: 'PENDING',
@@ -154,7 +190,7 @@ export function interpretProviderResponse(payload: unknown, options: InterpretOp
     };
   }
 
-  if (isSuccess) {
+  if (isSuccess && !explicitFailure) {
     return {
       outcome: 'SUCCESS',
       providerRef,
@@ -170,7 +206,7 @@ export function interpretProviderResponse(payload: unknown, options: InterpretOp
     };
   }
 
-  if (httpStatus >= 400 && httpStatus < 500 && httpStatus !== 429) {
+  if (explicitFailure || (httpStatus >= 400 && httpStatus < 500 && httpStatus !== 429)) {
     return {
       outcome: 'FAILED',
       providerRef,

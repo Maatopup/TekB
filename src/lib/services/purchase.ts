@@ -5,6 +5,7 @@ import {
   pinItems,
   pinProducts,
   plans,
+  providers,
   storefrontItems,
   storefrontOrders,
   transactionAttempts,
@@ -318,6 +319,13 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
 /* Purchase execution                                                         */
 /* -------------------------------------------------------------------------- */
 
+export interface PurchaseAttemptSummary {
+  providerName: string;
+  status: string;
+  message?: string;
+  latencyMs: number;
+}
+
 export interface PurchaseResult {
   transactionId: string;
   reference: string;
@@ -331,6 +339,7 @@ export interface PurchaseResult {
   units?: string;
   providerName?: string | null;
   duplicate?: boolean;
+  attempts?: PurchaseAttemptSummary[];
 }
 
 export async function purchase(
@@ -362,6 +371,7 @@ export async function purchase(
         message: 'This request was already processed.',
         providerName: null,
         duplicate: true,
+        attempts: [],
       };
     }
   }
@@ -462,6 +472,7 @@ export async function purchase(
       message: 'PIN purchased successfully',
       pin,
       providerName: 'Inventory',
+      attempts: [],
     };
   }
 
@@ -476,10 +487,12 @@ export async function purchase(
       amountKobo: prepared.amountKobo,
       service: prepared.service,
       message: 'Service temporarily unavailable. Your wallet was not charged.',
+      attempts: [],
     };
   }
 
   let lastProviderName: string | null = null;
+  const attemptLog: PurchaseAttemptSummary[] = [];
 
   for (const route of routes.slice(0, MAX_ATTEMPTS)) {
     const adapter = getAdapter(route.provider.adapterKey);
@@ -539,6 +552,12 @@ export async function purchase(
           : result.outcome === 'UNKNOWN'
             ? 'TIMEOUT'
             : 'FAILED';
+    attemptLog.push({
+      providerName: route.provider.name,
+      status: attemptStatus,
+      message: result.message,
+      latencyMs: result.latencyMs ?? 0,
+    });
 
     await withTransaction(async (tx) => {
       await tx.insert(transactionAttempts).values({
@@ -582,7 +601,7 @@ export async function purchase(
     });
 
     if (result.outcome === 'SUCCESS') {
-      return completeSuccess(
+      const completed = await completeSuccess(
         tenant,
         user,
         created.id,
@@ -592,6 +611,7 @@ export async function purchase(
         route.provider.name,
         result,
       );
+      return { ...completed, attempts: attemptLog };
     }
 
     if (result.outcome === 'PENDING' || result.outcome === 'UNKNOWN') {
@@ -626,6 +646,7 @@ export async function purchase(
         service: prepared.service,
         message: 'Your transaction is being processed. We will confirm shortly.',
         providerName: route.provider.name,
+        attempts: attemptLog,
       };
     }
     // Definitive failure → automatic failover to the next provider.
@@ -647,6 +668,7 @@ export async function purchase(
     service: prepared.service,
     message: 'Transaction failed and your wallet was refunded automatically.',
     providerName: lastProviderName,
+    attempts: attemptLog,
   };
 }
 
@@ -980,18 +1002,39 @@ export async function getTransaction(tenantId: string, idOrReference: string) {
   return row ?? null;
 }
 
+export interface TransactionAttemptView {
+  id: string;
+  status: string;
+  providerName: string | null;
+  latencyMs: number;
+  createdAt: Date;
+  providerRef?: string | null;
+  httpStatus?: number | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+}
+
 export async function getTransactionDetail(tenantId: string, userId: string, idOrReference: string, isAdmin = false) {
   const row = await getTransaction(tenantId, idOrReference);
   if (!row) throw new ApiError(404, 'Transaction not found', 'not_found');
   if (!isAdmin && row.userId !== userId) throw new ApiError(403, 'You cannot view this transaction', 'forbidden');
 
-  const attempts = isAdmin
-    ? await db
-        .select()
-        .from(transactionAttempts)
-        .where(eq(transactionAttempts.transactionId, row.id))
-        .orderBy(desc(transactionAttempts.createdAt))
-    : [];
+  const attemptRows = await db
+    .select({ attempt: transactionAttempts, providerName: providers.name })
+    .from(transactionAttempts)
+    .leftJoin(providers, eq(providers.id, transactionAttempts.providerId))
+    .where(eq(transactionAttempts.transactionId, row.id))
+    .orderBy(desc(transactionAttempts.createdAt));
+
+  const attempts: TransactionAttemptView[] = isAdmin
+    ? attemptRows.map(({ attempt, providerName }) => ({ ...attempt, providerName }))
+    : attemptRows.map(({ attempt, providerName }) => ({
+        id: attempt.id,
+        status: attempt.status,
+        providerName,
+        latencyMs: attempt.latencyMs,
+        createdAt: attempt.createdAt,
+      }));
 
   let pin: { serial: string; pin: string } | null = null;
   if (row.pinItemId) {

@@ -8,6 +8,7 @@ import { formatNaira } from '@/lib/money';
 import { formatDateTime } from '@/lib/format';
 import { PageHeader } from '@/components/page-header';
 import { Card, CopyButton } from '@/components/ui';
+import { LiveTransactionRefresh } from '@/components/dashboard/live-transaction-refresh';
 import { cn } from '@/lib/cn';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +34,12 @@ export default async function AdminTransactionDetail({ params }: { params: Promi
         title={`Order ${tx.reference}`}
         description={`${tx.service.replace('_', ' ')} · ${formatDateTime(tx.createdAt)}`}
         breadcrumbs={[{ label: 'Admin', href: '/admin' }, { label: 'Transactions', href: '/admin/transactions' }, { label: 'Detail' }]}
-        actions={<Link href="/admin/transactions" className="btn-outline btn-sm"><ArrowLeft className="h-3.5 w-3.5" /> Back</Link>}
+        actions={
+          <div className="flex items-center gap-2">
+            <LiveTransactionRefresh reference={tx.reference} active={!success && !failed} initialStatus={tx.status} />
+            <Link href="/admin/transactions" className="btn-outline btn-sm"><ArrowLeft className="h-3.5 w-3.5" /> Back</Link>
+          </div>
+        }
       />
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_0.6fr]">
@@ -96,7 +102,9 @@ export default async function AdminTransactionDetail({ params }: { params: Promi
               {tx.attempts.map((attempt, index) => (
                 <div key={attempt.id} className="px-4 py-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11.5px] font-semibold text-ink-900">Attempt {tx.attempts.length - index}</p>
+                    <p className="text-[11.5px] font-semibold text-ink-900">
+                      Attempt {tx.attempts.length - index} · {attempt.providerName ?? 'Unknown provider'}
+                    </p>
                     <span className={cn('badge !text-[9px]', attempt.status === 'SUCCESS' ? 'badge-success' : attempt.status === 'FAILED' ? 'badge-danger' : 'badge-warning')}>{attempt.status.toLowerCase()}</span>
                   </div>
                   <p className="mt-1 text-[10.5px] text-ink-500">{attempt.providerRef ?? 'No provider reference'}</p>

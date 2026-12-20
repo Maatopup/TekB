@@ -421,6 +421,7 @@ export type ProviderMappings = {
   serialPath?: string;
   successValues?: string[];
   pendingValues?: string[];
+  failureValues?: string[];
 };
 
 export type ServiceType =

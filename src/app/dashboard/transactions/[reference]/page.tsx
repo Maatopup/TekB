@@ -18,6 +18,7 @@ import { TRANSACTION_STATUS_META, type TransactionStatus } from '@/lib/constants
 import { PageHeader } from '@/components/page-header';
 import { Card, CopyButton } from '@/components/ui';
 import { PrintButton } from '@/components/print-button';
+import { LiveTransactionRefresh } from '@/components/dashboard/live-transaction-refresh';
 import { cn } from '@/lib/cn';
 
 export const dynamic = 'force-dynamic';
@@ -97,6 +98,48 @@ export default async function TransactionDetailPage({ params }: { params: Promis
             </div>
           ) : null}
 
+          {tx.attempts.length > 1 || tx.attempts.some((attempt) => attempt.status !== 'SUCCESS') ? (
+            <div className="mt-4 rounded-xl border border-ink-200 bg-ink-50/70 p-3">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-ink-500">Provider routing</p>
+              <p className="mt-0.5 text-[10.5px] text-ink-500">
+                Failed API responses are retried automatically on the next provider.
+              </p>
+              <div className="mt-2 space-y-1.5">
+                {[...tx.attempts].reverse().map((attempt, index) => (
+                  <div key={attempt.id} className="flex items-center gap-2 text-[10.5px]">
+                    <span className="w-4 shrink-0 text-ink-400">{index + 1}.</span>
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 shrink-0 rounded-full',
+                        attempt.status === 'SUCCESS'
+                          ? 'bg-emerald-500'
+                          : attempt.status === 'PENDING'
+                            ? 'bg-sky-500'
+                            : 'bg-rose-500',
+                      )}
+                    />
+                    <span className="min-w-0 flex-1 truncate font-semibold text-ink-800">
+                      {attempt.providerName ?? 'Provider'}
+                    </span>
+                    {attempt.latencyMs ? <span className="text-ink-400">{attempt.latencyMs}ms</span> : null}
+                    <span
+                      className={cn(
+                        'font-bold uppercase tracking-wide',
+                        attempt.status === 'SUCCESS'
+                          ? 'text-emerald-700'
+                          : attempt.status === 'PENDING'
+                            ? 'text-sky-700'
+                            : 'text-rose-600',
+                      )}
+                    >
+                      {attempt.status.toLowerCase()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           {failed ? (
             <div className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-[11.5px] text-emerald-800">
               <RotateCcw className="mt-0.5 h-4 w-4 shrink-0" />
@@ -109,7 +152,12 @@ export default async function TransactionDetailPage({ params }: { params: Promis
           {pending ? (
             <div className="mt-4 flex items-start gap-2 rounded-xl bg-sky-50 p-3 text-[11.5px] text-sky-800">
               <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-              We are still confirming this order. If it fails, your wallet is refunded automatically — no need to contact support.
+              <div>
+                We are still confirming this order. If it fails, your wallet is refunded automatically — no need to contact support.
+                <div className="mt-1.5">
+                  <LiveTransactionRefresh reference={tx.reference} active={pending} initialStatus={tx.status} />
+                </div>
+              </div>
             </div>
           ) : null}
 
