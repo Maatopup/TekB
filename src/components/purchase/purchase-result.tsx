@@ -157,8 +157,6 @@ export function PurchaseResultModal({
       {live.service === 'RECHARGE_PIN' && success && live.pin ? (
         <Link
           href={`/print/recharge-card/${encodeURIComponent(live.reference)}`}
-          target="_blank"
-          rel="noreferrer"
           className="btn-primary mt-3 w-full"
         >
           <Printer className="h-4 w-4" /> Print recharge card

@@ -125,7 +125,7 @@ export default async function TransactionDetailPage({ params }: { params: Promis
 
           <div className="mt-5 flex flex-wrap gap-2 print:hidden">
             {tx.service === 'RECHARGE_PIN' && tx.pin ? (
-              <Link href={`/print/recharge-card/${encodeURIComponent(tx.reference)}`} target="_blank" className="btn-primary btn-sm">
+              <Link href={`/print/recharge-card/${encodeURIComponent(tx.reference)}`} className="btn-primary btn-sm">
                 <Printer className="h-3.5 w-3.5" /> Print recharge card
               </Link>
             ) : null}
