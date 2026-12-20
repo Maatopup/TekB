@@ -60,7 +60,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - Dashboard with wallet, quick actions, live transaction status, referral earnings and account health.
 - **Data / airtime**: network and plan pickers, validation, confirm sheet, live provider result.
 - **Electricity / cable**: the meter or smartcard is verified first and the registered customer name/address is shown before payment. A short-lived signed verification token makes the purchase API refuse unverified payments.
-- **PINs**: recharge and exam PINs from encrypted inventory; each PIN is sold exactly once and revealed on the receipt.
+- **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, and each PIN is sold exactly once and revealed on the receipt.
 - **Store**: curated deals that override normal plan pricing.
 - **Wallet**: reserved-account funding details, copyable account number, full ledger, transfers.
 - **Transactions**: filters, search, pagination and a printable receipt with token/PIN, provider status and refund notice.
@@ -80,7 +80,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - Plans & billers: pricing, cost, margin, activation and archive.
 - PIN inventory: products, encrypted bulk upload, batches and low-stock alerts.
 - Storefront deals, referral rules, support contacts, notification log + broadcasts.
-- Brand settings: name, colours (live CSS variables), contact details, SEO, feature toggles, fees, limits, maintenance mode, API mode.
+- Brand settings: name, colours (live CSS variables), contact details, SEO, feature toggles, fees, limits, airtime and recharge PIN discounts, maintenance mode, API mode.
 - Platform-only tenant management: create isolated brands, clone catalogue, issue first admin credentials.
 - Audit log of privileged actions.
 

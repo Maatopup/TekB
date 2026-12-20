@@ -14,7 +14,7 @@ export default async function AdminSettingsPage() {
     <div>
       <PageHeader
         title="Brand settings"
-        description="White-label your platform — identity, colours, features, fees and transaction limits."
+        description="White-label your platform — identity, colours, features, fees, discounts and transaction limits."
       />
       <SettingsClient
         tenant={{

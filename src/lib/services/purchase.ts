@@ -25,6 +25,7 @@ import { getProviderRoutes, recordProviderHealth } from './routing';
 import { verifyVerificationToken } from './verification-token';
 import { debitWalletTx, creditWalletTx } from './wallet';
 import { finalizePinTx, releasePinTx, reservePinTx } from './pins';
+import { normalizeDiscountBps, pinSellingPrice } from '@/lib/pin-pricing';
 import { rewardReferral } from './referrals';
 
 const SERVICE_PREFIX: Record<ServiceType, string> = {
@@ -147,7 +148,7 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
       recipient = assertPhone(recipient);
       if (amountKobo < 50_00) throw new ApiError(422, 'Minimum airtime purchase is ₦50', 'amount_too_low');
       if (amountKobo > 50_000_00) throw new ApiError(422, 'Maximum airtime purchase is ₦50,000', 'amount_too_high');
-      const discountBps = Number((settings as { airtimeDiscountBps?: number }).airtimeDiscountBps ?? 0);
+      const discountBps = normalizeDiscountBps(settings.airtimeDiscountBps);
       costKobo = Math.round(amountKobo * (1 - discountBps / 10_000));
       meta.discountBps = discountBps;
       break;
@@ -258,8 +259,12 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
         if (!available) throw new ApiError(409, 'This PIN is out of stock. Please try another.', 'pin_out_of_stock');
       }
       pinProduct = product;
-      amountKobo = product.price;
+      amountKobo = pinSellingPrice(product, settings, service);
       costKobo = product.costPrice;
+      if (service === 'RECHARGE_PIN') {
+        const pinDiscountBps = normalizeDiscountBps(settings.pinDiscountBps);
+        if (pinDiscountBps > 0) meta.pinDiscountBps = pinDiscountBps;
+      }
       recipient = recipient || user.phone;
       planCode = product.code;
       planName = product.name;

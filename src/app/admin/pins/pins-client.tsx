@@ -17,6 +17,7 @@ interface PinProduct {
   description: string | null;
   faceValue: number;
   price: number;
+  effectivePrice: number;
   costPrice: number;
   source: string;
   lowStockThreshold: number;
@@ -176,8 +177,10 @@ export function PinsClient() {
                     <p className="text-[8.5px] uppercase tracking-wider text-ink-400">sold</p>
                   </div>
                   <div className="rounded-lg bg-ink-50 py-1.5">
-                    <p className="text-[14px] font-extrabold text-ink-900">{formatNairaClient(product.price)}</p>
-                    <p className="text-[8.5px] uppercase tracking-wider text-ink-400">price</p>
+                    <p className="text-[14px] font-extrabold text-ink-900">{formatNairaClient(product.effectivePrice)}</p>
+                    <p className="text-[8.5px] uppercase tracking-wider text-ink-400">
+                      {product.effectivePrice !== product.price ? `price · was ${formatNairaClient(product.price)}` : 'price'}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-3 flex gap-1.5">

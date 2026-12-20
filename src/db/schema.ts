@@ -97,6 +97,8 @@ export const tenantAssets = sqliteTable(
 export type TenantSettings = {
   fees?: { fundingFeeBps?: number; minFunding?: number; maxFunding?: number };
   limits?: { dailySpend?: number; singleTransaction?: number };
+  airtimeDiscountBps?: number;
+  pinDiscountBps?: number;
   notifications?: Record<string, { email?: boolean; sms?: boolean; push?: boolean; whatsapp?: boolean }>;
   whatsapp?: { welcome?: string; menu?: string; sessionMinutes?: number };
   storefront?: { heroTitle?: string; heroSubtitle?: string; announcement?: string };

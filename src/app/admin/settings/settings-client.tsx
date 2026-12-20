@@ -27,6 +27,8 @@ export interface TenantSettingsView {
   settings: {
     fees?: { fundingFeeBps?: number; minFunding?: number; maxFunding?: number };
     limits?: { dailySpend?: number; singleTransaction?: number };
+    airtimeDiscountBps?: number;
+    pinDiscountBps?: number;
     supportHours?: string;
     seo?: { title?: string; description?: string };
   };
@@ -76,6 +78,8 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
     maxFunding: String((tenant.settings.fees?.maxFunding ?? 0) / 100),
     dailySpend: String((tenant.settings.limits?.dailySpend ?? 0) / 100),
     singleTransaction: String((tenant.settings.limits?.singleTransaction ?? 0) / 100),
+    airtimeDiscount: String((tenant.settings.airtimeDiscountBps ?? 0) / 100),
+    pinDiscount: String((tenant.settings.pinDiscountBps ?? 0) / 100),
     supportHours: tenant.settings.supportHours ?? '',
     seoTitle: tenant.settings.seo?.title ?? '',
     seoDescription: tenant.settings.seo?.description ?? '',
@@ -161,6 +165,8 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
               dailySpend: Math.round(Number(form.dailySpend || 0) * 100),
               singleTransaction: Math.round(Number(form.singleTransaction || 0) * 100),
             },
+            airtimeDiscountBps: Math.min(10_000, Math.max(0, Math.round(Number(form.airtimeDiscount || 0) * 100))),
+            pinDiscountBps: Math.min(9_900, Math.max(0, Math.round(Number(form.pinDiscount || 0) * 100))),
             supportHours: form.supportHours,
             seo: { title: form.seoTitle, description: form.seoDescription },
           },
@@ -172,12 +178,14 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
         legalName: saved.tenant.legalName ?? '',
         tagline: saved.tenant.tagline ?? '',
         description: saved.tenant.description ?? '',
+        airtimeDiscount: String((saved.settings.airtimeDiscountBps ?? 0) / 100),
+        pinDiscount: String((saved.settings.pinDiscountBps ?? 0) / 100),
         seoTitle: saved.settings.seo?.title ?? '',
         seoDescription: saved.settings.seo?.description ?? '',
       }));
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
-      toast({ title: 'Settings saved', description: 'Branding and limits are live.', tone: 'success' });
+      toast({ title: 'Settings saved', description: 'Branding, limits and discounts are live.', tone: 'success' });
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not save settings');
@@ -335,6 +343,43 @@ export function SettingsClient({ tenant }: { tenant: TenantSettingsView }) {
               <Field label="Max funding (₦)" htmlFor="s-maxf"><Input id="s-maxf" inputMode="decimal" value={form.maxFunding} onChange={(e) => setForm({ ...form, maxFunding: e.target.value })} /></Field>
               <Field label="Daily spend limit (₦)" htmlFor="s-daily"><Input id="s-daily" inputMode="decimal" value={form.dailySpend} onChange={(e) => setForm({ ...form, dailySpend: e.target.value })} /></Field>
               <Field label="Single transaction (₦)" htmlFor="s-single" className="sm:col-span-2"><Input id="s-single" inputMode="decimal" value={form.singleTransaction} onChange={(e) => setForm({ ...form, singleTransaction: e.target.value })} /></Field>
+            </div>
+          </div>
+
+          <div className="card p-5">
+            <p className="font-display text-[14px] font-bold text-ink-900">Discounts</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-500">Control airtime margin and the customer price of recharge PINs.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Airtime discount (%)"
+                htmlFor="s-airtime-discount"
+                hint="Provider discount used to calculate cost. Customers still pay face value."
+              >
+                <Input
+                  id="s-airtime-discount"
+                  inputMode="decimal"
+                  min={0}
+                  max={100}
+                  step="0.1"
+                  value={form.airtimeDiscount}
+                  onChange={(e) => setForm({ ...form, airtimeDiscount: e.target.value })}
+                />
+              </Field>
+              <Field
+                label="Recharge PIN discount (%)"
+                htmlFor="s-pin-discount"
+                hint="Percentage off face value charged to customers. 0 uses each product's price."
+              >
+                <Input
+                  id="s-pin-discount"
+                  inputMode="decimal"
+                  min={0}
+                  max={99}
+                  step="0.1"
+                  value={form.pinDiscount}
+                  onChange={(e) => setForm({ ...form, pinDiscount: e.target.value })}
+                />
+              </Field>
             </div>
           </div>
         </div>

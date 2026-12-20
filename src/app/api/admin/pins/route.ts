@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { pinBatches, pinItems, pinProducts } from '@/db/schema';
 import { requireAdmin } from '@/lib/auth';
+import { pinSellingPrice } from '@/lib/pin-pricing';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
 import { pinProductSchema } from '@/lib/validation';
 import { z } from 'zod';
@@ -45,6 +46,7 @@ export const GET = withApi(async () => {
   return ok({
     products: products.map(({ product, stock, sold }) => ({
       ...product,
+      effectivePrice: pinSellingPrice(product, auth.tenant.settingsJson, product.service),
       stock: Number(stock),
       sold: Number(sold),
     })),

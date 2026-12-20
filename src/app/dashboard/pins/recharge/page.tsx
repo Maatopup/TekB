@@ -4,12 +4,12 @@ import { pinProducts } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
 import { pinStock } from '@/lib/services/pins';
-import { PageHeader } from '@/components/page-header';
-import { Card } from '@/components/ui';
-import { BuyPinGrid } from '@/components/purchase/buy-pin-grid';
+import { ServiceTopBar } from '@/components/purchase/service-topbar';
+import { BuyRechargePinForm } from '@/components/purchase/buy-recharge-pin-form';
+import { pinSellingPrice } from '@/lib/pin-pricing';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Recharge card PINs' };
+export const metadata = { title: 'Recharge PIN' };
 
 export default async function RechargePinsPage() {
   const auth = await getAuth();
@@ -25,28 +25,23 @@ export default async function RechargePinsPage() {
   ]);
 
   return (
-    <div>
-      <PageHeader
-        title="Recharge card PINs"
-        description="Buy instant recharge PINs for any network. Delivered securely to your dashboard and receipt."
-        breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Recharge PINs' }]}
+    <div className="mx-auto w-full max-w-xl pb-10">
+      <ServiceTopBar title="Recharge PIN" />
+      <BuyRechargePinForm
+        balance={wallet.balance}
+        hasTransactionPin={Boolean(auth.user.transactionPinHash)}
+        products={rows.map((row) => ({
+          id: row.id,
+          code: row.code,
+          name: row.name,
+          description: row.description,
+          faceValue: row.faceValue,
+          price: pinSellingPrice(row, auth.tenant.settingsJson),
+          source: row.source,
+          stock: stock.get(row.id) ?? 0,
+          network: row.providerKind,
+        }))}
       />
-      <Card className="p-4 sm:p-6">
-        <BuyPinGrid
-          service="RECHARGE_PIN"
-          balance={wallet.balance}
-          products={rows.map((row) => ({
-            id: row.id,
-            code: row.code,
-            name: row.name,
-            description: row.description,
-            faceValue: row.faceValue,
-            price: row.price,
-            source: row.source,
-            stock: stock.get(row.id) ?? 0,
-          }))}
-        />
-      </Card>
     </div>
   );
 }
