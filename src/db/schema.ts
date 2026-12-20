@@ -377,6 +377,7 @@ export type ProviderConfig = {
   endpoints?: Partial<Record<ServiceType, string>>;
   statusEndpoint?: string;
   verifyEndpoint?: string;
+  verifyEndpoints?: Partial<Record<ServiceType, string>>;
   webhookSecretHeader?: string;
   mappings?: ProviderMappings;
   bankCodes?: string[];

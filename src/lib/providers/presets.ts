@@ -48,14 +48,27 @@ const commonMappings: ProviderConfig['mappings'] = {
 export function defaultProviderConfig(adapterKey: string): ProviderConfig {
   switch (adapterKey) {
     case 'maatopup':
+      // Endpoint paths follow the published Maatopup API: services live under
+      // /api/<service> (not /api/v1), verification is service-specific, and
+      // transaction lookups use /api/transaction/status.
       return {
         baseUrl: 'https://maatopup.com',
         authType: 'bearer',
         timeoutMs: 20000,
-        endpoints: { ...commonEndpoints },
-        verifyEndpoint: '/api/v1/verify-customer',
-        statusEndpoint: '/api/v1/transaction/{reference}',
-        testEndpoint: '/',
+        endpoints: {
+          DATA: '/api/data',
+          AIRTIME: '/api/airtime',
+          ELECTRICITY: '/api/electricity',
+          CABLE: '/api/cabletv',
+          EXAM_PIN: '/api/exam',
+        },
+        verifyEndpoint: '/api/electricity/verify',
+        verifyEndpoints: {
+          ELECTRICITY: '/api/electricity/verify',
+          CABLE: '/api/cabletv/verify',
+        },
+        statusEndpoint: '/api/transaction/status',
+        testEndpoint: '/api/transaction/status',
         mappings: { ...commonMappings },
         amountUnit: 'naira',
       };

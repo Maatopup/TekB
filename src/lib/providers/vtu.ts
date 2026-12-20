@@ -76,7 +76,8 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
   async verify(request: VerifyRequest): Promise<VerifyResult> {
     const { provider, config, credentials } = request;
     const timeoutMs = this.timeoutFor(config);
-    const verifyPath = (config.verifyEndpoint as string) ?? '/api/v1/verify';
+    const perService = (config.verifyEndpoints ?? {}) as Record<string, string>;
+    const verifyPath = perService[request.service] ?? (config.verifyEndpoint as string) ?? '/api/v1/verify';
     const base = (provider.baseUrl ?? '').replace(/\/$/, '');
     const url = /^https?:\/\//i.test(verifyPath) ? verifyPath : `${base}${verifyPath}`;
     const headers = buildAuthHeaders(credentials, config);
@@ -84,7 +85,9 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
 
     const canonical = {
       biller: request.providerBillerCode ?? request.billerCode,
+      phone: request.recipient,
       recipient: request.recipient,
+      meterNumber: request.recipient,
       meterType: request.meterType ?? '',
       service: request.service,
     };
@@ -148,6 +151,13 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const result = await getJson(url, headers, 8000);
     if (result.error) {
       return { ok: false, message: result.error, latencyMs: result.latencyMs };
+    }
+    if (result.status === 401 || result.status === 403) {
+      return {
+        ok: false,
+        message: `Provider rejected the credentials (HTTP ${result.status}). Check the API token.`,
+        latencyMs: result.latencyMs,
+      };
     }
     const reachable = result.status > 0 && result.status < 500;
     return {

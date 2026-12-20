@@ -9,7 +9,7 @@ function register(adapter: ProviderAdapter) {
 }
 
 register(new VtuProviderAdapter('tekbhub', 'TekB Hub'));
-register(new VtuProviderAdapter('maatopup', 'Maatopup'));
+register(new VtuProviderAdapter('maatopup', 'Maatopup', ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'EXAM_PIN']));
 register(new VtuProviderAdapter('quicklysim', 'QuicklySIM', ['DATA', 'AIRTIME']));
 register(new VtuProviderAdapter('generic', 'Generic JSON API'));
 register(new MockProviderAdapter());
