@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Building2, Check, KeyRound, Loader2, PackageOpen, ShieldCheck, Wallet } from 'lucide-react';
+import { Building2, Check, ChevronRight, KeyRound, Loader2, PackageOpen, Printer, ShieldCheck, Wallet } from 'lucide-react';
 import { api, ApiClientError, formatNairaClient } from '@/lib/client';
 import { NETWORKS, NETWORK_META, type Network } from '@/lib/constants';
 import { cn } from '@/lib/cn';
@@ -278,6 +278,20 @@ export function BuyRechargePinForm({
           onChange={(event) => setBusinessName(event.target.value)}
         />
       </Field>
+
+      <Link
+        href="/dashboard/pins/cards"
+        className="mt-3 flex items-center gap-3 rounded-xl border border-ink-200 bg-white px-4 py-3 transition hover:border-brand-300 hover:bg-brand-50/30"
+      >
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+          <Printer className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[12.5px] font-bold text-ink-900">Merge &amp; print saved PIN cards</span>
+          <span className="block text-[10.5px] text-ink-500">Select several PINs or print with a 58mm mini printer.</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-ink-400" />
+      </Link>
 
       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-ink-200 bg-ink-50/40 px-4 py-3">
         <span className="flex items-center gap-2 text-[11.5px] text-ink-500"><Wallet className="h-3.5 w-3.5" /> Wallet balance</span>

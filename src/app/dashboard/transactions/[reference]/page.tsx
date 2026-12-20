@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   HelpCircle,
+  Layers,
   Printer,
   RotateCcw,
   ShieldCheck,
@@ -127,6 +128,11 @@ export default async function TransactionDetailPage({ params }: { params: Promis
             {tx.service === 'RECHARGE_PIN' && tx.pin ? (
               <Link href={`/print/recharge-card/${encodeURIComponent(tx.reference)}`} className="btn-primary btn-sm">
                 <Printer className="h-3.5 w-3.5" /> Print recharge card
+              </Link>
+            ) : null}
+            {tx.service === 'RECHARGE_PIN' ? (
+              <Link href="/dashboard/pins/cards" className="btn-outline btn-sm">
+                <Layers className="h-3.5 w-3.5" /> All PIN cards
               </Link>
             ) : null}
             <Link href="/dashboard/transactions" className="btn-outline btn-sm"><ArrowLeft className="h-3.5 w-3.5" /> All transactions</Link>

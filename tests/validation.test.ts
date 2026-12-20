@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeNigerianPhone, toWhatsappId, transactionSchema, kycSubmitSchema } from '../src/lib/validation';
+import { groupPin } from '../src/lib/pin-format';
 
 test('normalizes Nigerian phone formats to local MSISDN', () => {
   assert.equal(normalizeNigerianPhone('08031234567'), '08031234567');
@@ -79,4 +80,12 @@ test('plan schema allows cable provider codes and data types', async () => {
     price: 100,
   });
   assert.equal(wrongNetwork.success, false);
+});
+
+
+test('groups recharge PINs into readable blocks', () => {
+  assert.equal(groupPin('20015003000750117592'), '2001 5003 0007 5011 7592');
+  assert.equal(groupPin('2001-5003-0007'), '2001 5003 0007');
+  assert.equal(groupPin('1234'), '1234');
+  assert.equal(groupPin(''), '');
 });

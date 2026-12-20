@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Search } from 'lucide-react';
+import { Printer, Search } from 'lucide-react';
 import { getAuth } from '@/lib/auth';
 import { listTransactions } from '@/lib/services/purchase';
 import { PageHeader } from '@/components/page-header';
@@ -67,6 +67,7 @@ export default async function TransactionsPage({
         title="Transactions"
         description="Every purchase, its live status and your receipts in one place."
         breadcrumbs={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Transactions' }]}
+        actions={<Link href="/dashboard/pins/cards" className="btn-outline btn-sm"><Printer className="h-3.5 w-3.5" /> Print PIN cards</Link>}
       />
 
       <div className="card overflow-hidden">
