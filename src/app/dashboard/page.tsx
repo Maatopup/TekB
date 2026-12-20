@@ -11,7 +11,6 @@ import {
   KeyRound,
   MessageCircle,
   Phone,
-  Plus,
   ShieldCheck,
   Sparkles,
   Tv,
@@ -57,16 +56,6 @@ export default async function DashboardHomePage() {
       <PageHeader
         title={`${timeOfDay()}, ${auth.user.firstName}`}
         description="Your wallet, services and recent activity at a glance."
-        actions={
-          <>
-            <Link href="/dashboard/wallet" className="btn-outline btn-sm">
-              <Plus className="h-3.5 w-3.5" /> Fund wallet
-            </Link>
-            <Link href="/dashboard/data" className="btn-primary btn-sm">
-              Buy data <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </>
-        }
       />
 
       {!verified ? (
@@ -100,33 +89,33 @@ export default async function DashboardHomePage() {
       ) : null}
 
       {/* Wallet hero card */}
-      <div className="relative overflow-hidden rounded-3xl bg-ink-950 p-6 text-white shadow-lift">
+      <div className="relative w-full max-w-full overflow-hidden rounded-2xl bg-ink-950 p-4 text-white shadow-lift sm:rounded-3xl sm:p-6">
         <div
           className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full opacity-40 blur-3xl"
           style={{ background: tenant.primaryColor }}
         />
         <div className="pointer-events-none absolute -bottom-24 -left-10 h-52 w-52 rounded-full bg-accent/20 blur-3xl" />
         <div className="relative">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-white/45">Available balance</p>
-              <p className="mt-2 font-display text-[34px] font-extrabold tracking-tight sm:text-[40px]">
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/45 sm:text-[10.5px] sm:tracking-[0.18em]">Available balance</p>
+              <p className="mt-1.5 break-words font-display text-[28px] font-extrabold leading-none tracking-tight sm:mt-2 sm:text-[38px]">
                 {formatNaira(overview.wallet.balance)}
               </p>
-              <p className="mt-1 text-[11.5px] text-white/45">{overview.wallet.currency} · Ledger verified</p>
+              <p className="mt-1.5 text-[10.5px] text-white/45 sm:mt-1 sm:text-[11.5px]">{overview.wallet.currency} · Ledger verified</p>
             </div>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-white/10">
-              <Wallet className="h-5 w-5" />
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/10 sm:h-10 sm:w-10">
+              <Wallet className="h-4 w-4 sm:h-5 sm:w-5" />
             </span>
           </div>
 
           {overview.reservedAccount ? (
-            <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4">
+            <div className="mt-3.5 rounded-xl border border-white/10 bg-white/[0.06] p-3 sm:mt-5 sm:rounded-2xl sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/40">Your funding account</p>
-                  <p className="mt-1 font-display text-[18px] font-bold tracking-wide">{overview.reservedAccount.accountNumber}</p>
-                  <p className="text-[11px] text-white/50">
+                <div className="min-w-0">
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-white/40 sm:text-[9.5px] sm:tracking-[0.16em]">Your funding account</p>
+                  <p className="mt-0.5 break-all font-display text-[16px] font-bold tracking-wide sm:mt-1 sm:text-[18px]">{overview.reservedAccount.accountNumber}</p>
+                  <p className="text-[10px] leading-snug text-white/50 sm:text-[11px]">
                     {overview.reservedAccount.bankName} · {overview.reservedAccount.accountName}
                   </p>
                 </div>
@@ -136,31 +125,33 @@ export default async function DashboardHomePage() {
           ) : (
             <Link
               href={verified ? '/dashboard/wallet' : '/dashboard/kyc'}
-              className="mt-5 flex items-center justify-between rounded-2xl border border-dashed border-white/20 bg-white/[0.04] p-4 transition hover:bg-white/[0.08]"
+              className="mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-dashed border-white/20 bg-white/[0.04] p-3 transition hover:bg-white/[0.08] sm:mt-5 sm:rounded-2xl sm:p-4"
             >
-              <div>
-                <p className="text-[12px] font-semibold">Get your dedicated funding account</p>
-                <p className="text-[11px] text-white/50">{verified ? 'Generate your reserved account number' : 'Complete KYC to unlock it'}</p>
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-semibold sm:text-[12px]">Get your dedicated funding account</p>
+                <p className="text-[10px] leading-snug text-white/50 sm:text-[11px]">{verified ? 'Generate your reserved account number' : 'Complete KYC to unlock it'}</p>
               </div>
-              <ChevronRight className="h-4 w-4 text-white/50" />
+              <ChevronRight className="h-4 w-4 shrink-0 text-white/50" />
             </Link>
           )}
 
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Link href="/dashboard/wallet" className="rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-ink-900 hover:bg-white/90">
+          <div className="mt-3.5 flex flex-wrap gap-1.5 sm:mt-5 sm:gap-2">
+            <Link href="/dashboard/wallet" className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ink-900 hover:bg-white/90 sm:px-3 sm:py-2 sm:text-[12px]">
               Fund wallet
             </Link>
-            <Link href="/dashboard/transactions" className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15">
-              View transactions
+            <Link href="/dashboard/transactions" className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/15 sm:px-3 sm:py-2 sm:text-[12px]">
+              <span className="sm:hidden">Transactions</span>
+              <span className="hidden sm:inline">View transactions</span>
             </Link>
             {wa ? (
               <a
                 href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi, I need help with my ${tenant.name} wallet`)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="rounded-lg bg-white/10 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/15"
+                className="inline-flex rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/15 sm:px-3 sm:py-2 sm:text-[12px]"
               >
-                WhatsApp support
+                <span className="sm:hidden">WhatsApp</span>
+                <span className="hidden sm:inline">WhatsApp support</span>
               </a>
             ) : null}
           </div>
