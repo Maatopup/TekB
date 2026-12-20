@@ -41,6 +41,7 @@ const ADAPTERS = [
   { value: 'maatopup', label: 'Maatopup', kind: 'VTU' },
   { value: 'quicklysim', label: 'QuicklySIM', kind: 'VTU' },
   { value: 'generic', label: 'Generic JSON API', kind: 'VTU' },
+  { value: 'payvessel', label: 'PayVessel (payments)', kind: 'PAYMENT' },
 ];
 
 const HEALTH: Record<string, string> = {
@@ -158,7 +159,7 @@ export function ProvidersClient() {
           name: form.name,
           slug: form.slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           adapterKey: form.adapterKey,
-          kind: 'VTU',
+          kind: ADAPTERS.find((adapter) => adapter.value === form.adapterKey)?.kind ?? 'VTU',
           status: 'ACTIVE',
           baseUrl: form.baseUrl || undefined,
           credentials: credentialsFor(form.adapterKey, form.credentials),

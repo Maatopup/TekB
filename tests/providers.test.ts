@@ -129,3 +129,51 @@ test('Maatopup refuses to send an unmapped network ID', async () => {
   assert.equal(result.outcome, 'FAILED');
   assert.equal(result.errorCode, 'network_mapping_missing');
 });
+
+test('PayVessel is registered as a payment provider and tests its own credentials', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('payvessel');
+  assert.ok(adapter);
+  assert.equal(adapter.supports('DATA'), false);
+
+  const provider = {
+    id: 'prv_payvessel',
+    name: 'PayVessel',
+    baseUrl: 'https://api.payvessel.com',
+    configJson: {},
+  };
+
+  const missing = await adapter.testConnection(provider as never, {});
+  assert.equal(missing.ok, false);
+  assert.match(missing.message, /API key and API secret/);
+
+  const captured: { value?: { url: string; headers: Record<string, string> } } = {};
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = {
+      url: String(input),
+      headers: (init?.headers ?? {}) as Record<string, string>,
+    };
+    return new Response(JSON.stringify({ status: true, message: 'Wallet retrieved', data: {} }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    const result = await adapter.testConnection(provider as never, {
+      apiKey: 'pv_public',
+      apiSecret: 'pv_secret',
+    });
+    assert.equal(result.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(
+    captured.value?.url,
+    'https://api.payvessel.com/pms/api/external/request/wallet/balance/',
+  );
+  assert.equal(captured.value?.headers['api-key'], 'pv_public');
+  assert.equal(captured.value?.headers['api-secret'], 'pv_secret');
+  assert.equal(captured.value?.headers.Authorization, undefined);
+});
