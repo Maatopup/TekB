@@ -1,2 +1,2 @@
-20d229f213107ef9de4242abd42a5d04f78c422058fa3fca71fc0bf94e5854ff  deploy/tekb-cpanel-deployment.zip
-ee853adc30e6fc4e5d5d606e88e3e95cae9920e4a81bd9d63448bd82d7ede5d2  deploy/tekb-cpanel-prebuilt.zip
+d589ea87f0799a09671382fd7adcf342a2025d667a4b765b058242f6cccb10e9  tekb-cpanel-deployment.zip
+6704c7be9f7cbc1261414183b196ab72ef8f3736547c56f394f6554ae24f97e7  tekb-cpanel-prebuilt.zip
