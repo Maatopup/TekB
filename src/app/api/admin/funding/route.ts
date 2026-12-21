@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { payments, users } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, paginationParams, parseJson, requestIp, withApi } from '@/lib/api';
 import { creditWalletTx } from '@/lib/services/wallet';
 import { generateReference } from '@/lib/crypto';
@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('funding');
   const { limit, offset, page } = paginationParams(request, 25);
   const status = new URL(request.url).searchParams.get('status');
   const conditions = [eq(payments.tenantId, auth.tenant.id)];
@@ -57,7 +57,7 @@ const creditSchema = z.object({
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('funding');
   const body = await parseJson(request, creditSchema);
   const [user] = await db
     .select()

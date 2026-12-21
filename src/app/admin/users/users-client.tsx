@@ -37,7 +37,15 @@ interface AdminUser {
 
 type Action = 'credit' | 'debit' | 'suspend' | 'activate' | 'role' | 'reset-password' | 'verify-kyc';
 
-export function UsersClient({ canManageRoles }: { canManageRoles: boolean }) {
+export function UsersClient({
+  canManageRoles,
+  canAdjustWallet,
+  canVerifyKyc,
+}: {
+  canManageRoles: boolean;
+  canAdjustWallet: boolean;
+  canVerifyKyc: boolean;
+}) {
   const { toast } = useToast();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
@@ -175,8 +183,12 @@ export function UsersClient({ canManageRoles }: { canManageRoles: boolean }) {
                     <td className="whitespace-nowrap text-[10.5px] text-ink-500">{formatDateTime(user.createdAt)}</td>
                     <td>
                       <div className="flex justify-end gap-1">
-                        <button type="button" title="Credit wallet" onClick={() => open(user, 'credit')} className="grid h-7 w-7 place-items-center rounded-lg text-emerald-600 hover:bg-emerald-50"><Wallet className="h-3.5 w-3.5" /></button>
-                        <button type="button" title="Debit wallet" onClick={() => open(user, 'debit')} className="grid h-7 w-7 place-items-center rounded-lg text-rose-600 hover:bg-rose-50"><Wallet className="h-3.5 w-3.5" /></button>
+                        {canAdjustWallet ? (
+                          <>
+                            <button type="button" title="Credit wallet" onClick={() => open(user, 'credit')} className="grid h-7 w-7 place-items-center rounded-lg text-emerald-600 hover:bg-emerald-50"><Wallet className="h-3.5 w-3.5" /></button>
+                            <button type="button" title="Debit wallet" onClick={() => open(user, 'debit')} className="grid h-7 w-7 place-items-center rounded-lg text-rose-600 hover:bg-rose-50"><Wallet className="h-3.5 w-3.5" /></button>
+                          </>
+                        ) : null}
                         <button type="button" title="More actions" onClick={() => open(user, user.status === 'ACTIVE' ? 'suspend' : 'activate')} className="grid h-7 w-7 place-items-center rounded-lg text-ink-500 hover:bg-ink-100"><MoreHorizontal className="h-3.5 w-3.5" /></button>
                       </div>
                     </td>
@@ -240,7 +252,7 @@ export function UsersClient({ canManageRoles }: { canManageRoles: boolean }) {
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => { setAction('role'); setError(null); }} className="btn-outline btn-sm" disabled={!canManageRoles}><ShieldCheck className="h-3.5 w-3.5" /> Change role</button>
               <button type="button" onClick={() => { setAction('reset-password'); setError(null); }} className="btn-outline btn-sm"><KeyRound className="h-3.5 w-3.5" /> Reset password</button>
-              {selected?.kycStatus !== 'VERIFIED' ? (
+              {canVerifyKyc && selected?.kycStatus !== 'VERIFIED' ? (
                 <button type="button" onClick={() => { setAction('verify-kyc'); setError(null); }} className="btn-outline btn-sm"><BadgeCheck className="h-3.5 w-3.5" /> Verify KYC</button>
               ) : null}
             </div>

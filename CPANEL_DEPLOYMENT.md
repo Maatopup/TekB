@@ -14,6 +14,40 @@ Upload and extract the one you need into the application root described below.
 
 ---
 
+## What changed in this build
+
+- **Purchases are checked before the wallet is debited.** Admin → Providers now
+  opens with a **Purchase readiness** panel. It shows, for every service,
+  whether at least one route can actually send an order out, and the exact
+  reason when it cannot (disabled provider, missing credentials, missing base
+  URL, missing endpoint, or unmapped network ID). A sale with no ready route is
+  rejected immediately with that reason and **no transaction or wallet debit is
+  created**.
+- **Provider failures are no longer silent.** A missing endpoint/base URL fails
+  definitively and is refunded, instead of leaving an order stuck in
+  `PROCESSING`. The provider **Test** button no longer claims an API key was
+  accepted when it only loaded the provider's homepage.
+- **The recipient phone number starts blank** on Buy Data and Buy Airtime, so
+  the demo customer's number is never prefilled or shown as an example.
+- **Staff & permissions.** Admin → Staff & permissions lets an administrator
+  create staff logins, tick the admin sections each person may open, reset
+  passwords and suspend/reactivate accounts. The same permissions are enforced
+  by the admin layout and every admin API route. Admins/platform owners keep
+  full access.
+- **The Buy Data page is now included in the source ZIP.** A `.gitignore` rule
+  for the runtime `data/` folder was also matching `src/app/dashboard/data/`;
+  it is now anchored to the project root.
+
+Database migration `0009_staff_permissions.sql` runs automatically on the next
+Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
+`npm run db:migrate` once before restarting.
+
+> **After changing a provider, return to Admin → Providers and confirm the
+> Purchase readiness panel is green for Data and Airtime before testing a real
+> sale.**
+
+---
+
 ## 1. Requirements
 
 | Requirement | Minimum |

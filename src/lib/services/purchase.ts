@@ -21,7 +21,7 @@ import { NOTIFICATION_EVENTS, type ServiceType } from '@/lib/constants';
 import { normalizeNigerianPhone } from '@/lib/validation';
 import { notifyAdmins, notifyTransaction } from '@/lib/notifications';
 import { formatNaira } from '@/lib/money';
-import { getProviderRoutes, recordProviderHealth } from './routing';
+import { getProviderRouteDiagnostics, getProviderRoutes, recordProviderHealth } from './routing';
 import { verifyVerificationToken } from './verification-token';
 import { debitWalletTx, creditWalletTx } from './wallet';
 import { finalizePinTx, releasePinTx, reservePinTx } from './pins';
@@ -386,6 +386,32 @@ export async function purchase(
   }
 
   const prepared = await preparePurchase(tenant, user, input);
+
+  // Resolve the provider chain before taking money from the wallet. A missing
+  // route used to create a PENDING transaction and refund it moments later,
+  // which looked like the purchase "stayed on-site". Fail fast with an
+  // actionable message instead and leave no transaction behind.
+  const manualPin = prepared.pinProduct?.source === 'MANUAL';
+  const readiness = manualPin
+    ? null
+    : await getProviderRouteDiagnostics(tenant.id, prepared.service, prepared.network);
+  const readyProviderIds = new Set(
+    (readiness?.routes ?? []).filter((route) => route.ready).map((route) => route.providerId),
+  );
+  const routes = manualPin
+    ? []
+    : (await getProviderRoutes(tenant.id, prepared.service)).filter((route) =>
+        readyProviderIds.has(route.provider.id),
+      );
+  if (!manualPin && routes.length === 0) {
+    const firstReason = readiness?.routes.find((route) => route.issue)?.issue;
+    throw new ApiError(
+      503,
+      `No ${prepared.service.replace('_', ' ').toLowerCase()} provider is ready to receive this order. ${firstReason ?? readiness?.summary ?? 'Connect a provider and assign it under Smart routing.'} Your wallet was not charged.`,
+      'provider_unavailable',
+    );
+  }
+
   const reference = generateReference(SERVICE_PREFIX[prepared.service]);
   const channel = input.channel ?? 'WEB';
 
@@ -511,20 +537,6 @@ export async function purchase(
   }
 
   /* -------------------------- Provider attempts ------------------------- */
-  const routes = await getProviderRoutes(tenant.id, prepared.service);
-  if (routes.length === 0) {
-    await finalizeFailure(tenant, user, created.id, 'No API provider is currently available for this service', false);
-    return {
-      transactionId: created.id,
-      reference,
-      status: 'FAILED',
-      amountKobo: prepared.amountKobo,
-      service: prepared.service,
-      message: 'Service temporarily unavailable. Your wallet was not charged.',
-      attempts: [],
-    };
-  }
-
   let lastProviderName: string | null = null;
   const attemptLog: PurchaseAttemptSummary[] = [];
 

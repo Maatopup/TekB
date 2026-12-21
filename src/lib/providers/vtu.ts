@@ -65,7 +65,19 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     }
 
     const timeoutMs = this.timeoutFor(config);
-    const url = resolveUrl(provider, config, request.transaction.service);
+    let url: string;
+    try {
+      url = resolveUrl(provider, config, request.transaction.service);
+    } catch (error) {
+      return {
+        outcome: 'FAILED',
+        message: `${(error as Error).message}. Open Admin → Providers → Configure and add the missing endpoint/base URL.`,
+        latencyMs: 0,
+        httpStatus: 0,
+        definitive: true,
+        errorCode: 'endpoint_missing',
+      };
+    }
     const headers = buildAuthHeaders(credentials, config);
     const body = buildRequestBody(request, config);
     const result = await postJson(url, body, headers, timeoutMs);
@@ -232,6 +244,15 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       return {
         ok: false,
         message: `Provider server error (HTTP ${result.status})${suffix}`,
+        latencyMs: result.latencyMs,
+      };
+    }
+    if (testPath === '/' || testPath === '') {
+      // A homepage request proves DNS/TLS only. Never claim the credentials
+      // were accepted from an unauthenticated marketing page.
+      return {
+        ok: true,
+        message: `Base URL is reachable (${url}), but this homepage check does not verify the ${usesBasicAuth ? 'login details' : 'API key'} or purchase endpoints. Set a testEndpoint to an authenticated balance/status endpoint to validate credentials.`,
         latencyMs: result.latencyMs,
       };
     }

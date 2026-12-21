@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { uploadPinsSchema } from '@/lib/validation';
 import { uploadPins } from '@/lib/services/pins';
@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('pins');
   const body = await parseJson(request, uploadPinsSchema);
   const result = await uploadPins({
     tenantId: auth.tenant.id,

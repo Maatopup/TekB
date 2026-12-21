@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { providers } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, withApi } from '@/lib/api';
 import { testProviderConnection } from '@/lib/services/routing';
 
@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const POST = withApi(async (_request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const { id } = await context.params;
   const [provider] = await db
     .select()

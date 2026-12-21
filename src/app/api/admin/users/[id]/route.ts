@@ -1,7 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { users, wallets, walletLedger } from '@/db/schema';
-import { hashPassword, requireAdmin } from '@/lib/auth';
+import { hashPassword, requirePermission } from '@/lib/auth';
+import { hasPermission } from '@/lib/permissions';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
 import { adminAdjustWallet } from '@/lib/services/wallet';
@@ -19,7 +20,7 @@ const schema = z.object({
 });
 
 export const GET = withApi(async (_request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('customers');
   const { id } = await context.params;
   const [user] = await db
     .select()
@@ -38,7 +39,7 @@ export const GET = withApi(async (_request, context: { params: Promise<{ id: str
 });
 
 export const PATCH = withApi(async (request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('customers');
   const { id } = await context.params;
   const body = await parseJson(request, schema);
 
@@ -53,6 +54,9 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
     throw new ApiError(403, 'Only a platform administrator can manage this account', 'forbidden');
   }
   if (body.action === 'credit' || body.action === 'debit') {
+    if (auth.user.role !== 'ADMIN' && auth.user.role !== 'SUPER_ADMIN') {
+      throw new ApiError(403, 'Only an administrator can adjust wallet balances', 'forbidden');
+    }
     if (!body.amountKobo) throw new ApiError(422, 'Enter an amount', 'amount_required');
     await adminAdjustWallet({
       tenantId: auth.tenant.id,
@@ -78,6 +82,9 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
     const hash = await hashPassword(body.password);
     await withTransaction(async (tx) => tx.update(users).set({ passwordHash: hash }).where(eq(users.id, id)));
   } else if (body.action === 'verify-kyc') {
+    if (!hasPermission(auth.user, 'kyc')) {
+      throw new ApiError(403, 'KYC permission is required to verify a customer', 'forbidden');
+    }
     await withTransaction(async (tx) =>
       tx
         .update(users)

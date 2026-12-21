@@ -61,13 +61,11 @@ const NETWORK_PREFIXES = Object.fromEntries(
 export function BuyDataForm({
   plans: initialPlans,
   balance,
-  defaultPhone,
   initialPlan,
   hasTransactionPin,
 }: {
   plans: PlanOption[];
   balance: number;
-  defaultPhone: string;
   initialPlan?: string;
   hasTransactionPin: boolean;
 }) {
@@ -78,7 +76,7 @@ export function BuyDataForm({
   const [plans, setPlans] = useState<PlanOption[]>(initialPlans);
   const [network, setNetwork] = useState<Network>((initial?.network as Network) ?? 'MTN');
   const [selected, setSelected] = useState<PlanOption | null>(initial ?? null);
-  const [phone, setPhone] = useState(normalizeNigerianPhone(defaultPhone));
+  const [phone, setPhone] = useState('');
   const [category, setCategory] = useState<string>(initial ? categoryValue(initial) : '');
   const [planModal, setPlanModal] = useState(false);
   const [plansLoading, setPlansLoading] = useState(false);

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { pinBatches, pinItems, pinProducts } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { pinSellingPrice } from '@/lib/pin-pricing';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
 import { pinProductSchema } from '@/lib/validation';
@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('pins');
   const products = await db
     .select({
       product: pinProducts,
@@ -56,7 +56,7 @@ export const GET = withApi(async () => {
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('pins');
   const data = await parseJson(request, pinProductSchema);
   const [existing] = await db
     .select({ id: pinProducts.id })
@@ -90,7 +90,7 @@ export const POST = withApi(async (request) => {
 const updateSchema = pinProductSchema.partial().extend({ id: z.string().min(1) });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('pins');
   const data = await parseJson(request, updateSchema);
   const [existing] = await db
     .select()
@@ -120,7 +120,7 @@ export const PATCH = withApi(async (request) => {
 });
 
 export const DELETE = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('pins');
   const id = new URL(request.url).searchParams.get('id');
   if (!id) throw new ApiError(422, 'Missing id', 'id_required');
   await withTransaction(async (tx) =>

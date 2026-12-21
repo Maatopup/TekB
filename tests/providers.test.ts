@@ -324,3 +324,41 @@ test('biller provider codes resolve the catalog primary value', async () => {
   assert.equal(resolveBillerProviderCode({ maatopup: '7', primary: '2' }, 'prv_x', 'maatopup', 'DSTV'), '7');
   assert.equal(resolveBillerProviderCode(null, 'prv_maatopup', 'maatopup', 'DSTV'), 'DSTV');
 });
+
+
+test('a missing purchase endpoint fails definitively instead of hanging as processing', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('generic', 'Generic', ['DATA']);
+  const result = await adapter.purchase({
+    provider: { id: 'prv_generic', baseUrl: 'https://provider.example', configJson: {} },
+    config: { authType: 'none', endpoints: {} },
+    credentials: {},
+    transaction: maatopupRequest('DATA').transaction,
+  } as never);
+  assert.equal(result.outcome, 'FAILED');
+  assert.equal(result.definitive, true);
+  assert.equal(result.errorCode, 'endpoint_missing');
+});
+
+test('a homepage connection test never claims the API key was accepted', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('tekbhub');
+  assert.ok(adapter);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  try {
+    const result = await adapter.testConnection(
+      {
+        id: 'prv_tekbhub',
+        baseUrl: 'https://tekbhub.com',
+        configJson: defaultProviderConfig('tekbhub'),
+      } as never,
+      { username: 'merchant@example.com', password: 'secret' },
+    );
+    assert.equal(result.ok, true);
+    assert.match(result.message, /does not verify/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

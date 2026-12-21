@@ -12,18 +12,12 @@ import { BalanceAfter, ConfirmLine, PurchaseResultModal, type PurchaseResultData
 
 const PRESETS = [100, 200, 500, 1000, 2000, 5000, 10000];
 
-export function BuyAirtimeForm({
-  balance,
-  defaultPhone,
-}: {
-  balance: number;
-  defaultPhone: string;
-}) {
+export function BuyAirtimeForm({ balance }: { balance: number }) {
   const router = useRouter();
   const { toast } = useToast();
   const [network, setNetwork] = useState<Network>('MTN');
   const [amount, setAmount] = useState('500');
-  const [phone, setPhone] = useState(defaultPhone);
+  const [phone, setPhone] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PurchaseResultData | null>(null);
@@ -105,7 +99,7 @@ export function BuyAirtimeForm({
             id="airtime-phone"
             type="tel"
             inputMode="tel"
-            placeholder="08031234567"
+            placeholder="Enter recipient phone number"
             icon={<Phone className="h-4 w-4" />}
             value={phone}
             onChange={(event) => setPhone(event.target.value)}

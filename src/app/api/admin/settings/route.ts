@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { supportContacts, tenants } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { tenantSettingsSchema } from '@/lib/validation';
 import { writeAudit } from '@/lib/audit';
@@ -13,12 +13,12 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('settings');
   return ok({ tenant: publicTenant(auth.tenant), settings: auth.tenant.settingsJson ?? {} });
 });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('settings');
   const body = await parseJson(request, tenantSettingsSchema);
 
   const [fresh] = await db.select().from(tenants).where(eq(tenants.id, auth.tenant.id)).limit(1);

@@ -1,4 +1,5 @@
 import { getAuth } from '@/lib/auth';
+import { resolvePermissions } from '@/lib/permissions';
 import { PageHeader } from '@/components/page-header';
 import { UsersClient } from './users-client';
 
@@ -14,7 +15,11 @@ export default async function AdminUsersPage() {
         title="Customers"
         description="Search accounts, adjust wallets, review KYC state and manage access."
       />
-      <UsersClient canManageRoles={auth.user.role === 'SUPER_ADMIN'} />
+      <UsersClient
+        canManageRoles={auth.user.role === 'SUPER_ADMIN'}
+        canAdjustWallet={auth.user.role === 'ADMIN' || auth.user.role === 'SUPER_ADMIN'}
+        canVerifyKyc={resolvePermissions(auth.user).includes('kyc')}
+      />
     </div>
   );
 }

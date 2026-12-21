@@ -21,7 +21,7 @@ export default async function AirtimePage() {
         </Alert>
       ) : null}
       <Card className="p-4 sm:p-6">
-        <BuyAirtimeForm balance={wallet.balance} defaultPhone={auth.user.phone} />
+        <BuyAirtimeForm balance={wallet.balance} />
       </Card>
     </div>
   );

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { tenants, type TenantSettings } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { whatsappContactSchema } from '@/lib/validation';
 import { writeAudit } from '@/lib/audit';
@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('whatsapp');
   const body = await parseJson(request, whatsappContactSchema);
 
   const [fresh] = await db.select().from(tenants).where(eq(tenants.id, auth.tenant.id)).limit(1);

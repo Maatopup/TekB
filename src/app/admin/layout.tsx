@@ -1,5 +1,7 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuth } from '@/lib/auth';
+import { canAccessAdminPath, firstAdminPath, resolvePermissions } from '@/lib/permissions';
 import { AdminShell } from '@/components/admin/admin-shell';
 
 export const dynamic = 'force-dynamic';
@@ -8,6 +10,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const auth = await getAuth();
   if (!auth) redirect('/login?next=/admin');
   if (!['SUPER_ADMIN', 'ADMIN', 'STAFF'].includes(auth.user.role)) redirect('/dashboard');
+
+  const pathname = (await headers()).get('x-pathname') ?? '/admin';
+  if (!canAccessAdminPath(auth.user, pathname)) redirect(firstAdminPath(auth.user));
+  const permissions = resolvePermissions(auth.user);
 
   return (
     <AdminShell
@@ -18,6 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         role: auth.user.role,
         avatarUrl: auth.user.avatarUrl,
       }}
+      permissions={permissions}
       tenant={{
         name: auth.tenant.name,
         slug: auth.tenant.slug,

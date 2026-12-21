@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { notifications, users } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, paginationParams, parseJson, requestIp, withApi } from '@/lib/api';
 import { notify } from '@/lib/notifications';
 import { writeAudit } from '@/lib/audit';
@@ -11,7 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('notifications');
   const { limit, offset, page } = paginationParams(request, 40);
   const url = new URL(request.url);
   const event = url.searchParams.get('event');
@@ -67,7 +67,7 @@ const broadcastSchema = z.object({
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('notifications');
   const body = await parseJson(request, broadcastSchema);
 
   const conditions = [eq(users.tenantId, auth.tenant.id), eq(users.status, 'ACTIVE')];

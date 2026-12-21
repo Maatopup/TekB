@@ -124,6 +124,7 @@ export const users = sqliteTable(
     lastName: text('last_name').notNull(),
     role: text('role').notNull().default('USER'),
     status: text('status').notNull().default('ACTIVE'),
+    permissionsJson: text('permissions_json', { mode: 'json' }).$type<string[] | null>(),
     emailVerifiedAt: ts('email_verified_at'),
     phoneVerifiedAt: ts('phone_verified_at'),
     kycStatus: text('kyc_status').notNull().default('UNVERIFIED'),

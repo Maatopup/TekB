@@ -25,6 +25,7 @@ import {
   ShoppingBag,
   Store,
   Users,
+  UserCog,
   UsersRound,
   Wifi,
   X,
@@ -33,42 +34,44 @@ import { cn } from '@/lib/cn';
 import { Avatar } from '@/components/ui';
 import { api } from '@/lib/client';
 import { LogoMark } from '@/components/logo';
+import { STAFF_PERMISSIONS, type StaffPermission } from '@/lib/permissions';
 
 const NAV = [
   {
     label: 'Operations',
     items: [
-      { href: '/admin', label: 'Overview', icon: LayoutDashboard },
-      { href: '/admin/transactions', label: 'Transactions', icon: ArrowLeftRight },
-      { href: '/admin/users', label: 'Customers', icon: Users },
-      { href: '/admin/kyc', label: 'KYC queue', icon: ShieldCheck },
-      { href: '/admin/funding', label: 'Funding & payments', icon: Banknote },
+      { href: '/admin', label: 'Overview', icon: LayoutDashboard, permission: 'overview' },
+      { href: '/admin/transactions', label: 'Transactions', icon: ArrowLeftRight, permission: 'transactions' },
+      { href: '/admin/users', label: 'Customers', icon: Users, permission: 'customers' },
+      { href: '/admin/kyc', label: 'KYC queue', icon: ShieldCheck, permission: 'kyc' },
+      { href: '/admin/funding', label: 'Funding & payments', icon: Banknote, permission: 'funding' },
     ],
   },
   {
     label: 'Commerce',
     items: [
-      { href: '/admin/providers', label: 'Providers & routing', icon: Wifi },
-      { href: '/admin/catalog', label: 'Plans & billers', icon: CreditCard },
-      { href: '/admin/pins', label: 'PIN inventory', icon: KeyRound },
-      { href: '/admin/storefront', label: 'Storefront', icon: ShoppingBag },
-      { href: '/admin/referrals', label: 'Referrals', icon: Gift },
+      { href: '/admin/providers', label: 'Providers & routing', icon: Wifi, permission: 'providers' },
+      { href: '/admin/catalog', label: 'Plans & billers', icon: CreditCard, permission: 'catalog' },
+      { href: '/admin/pins', label: 'PIN inventory', icon: KeyRound, permission: 'pins' },
+      { href: '/admin/storefront', label: 'Storefront', icon: ShoppingBag, permission: 'storefront' },
+      { href: '/admin/referrals', label: 'Referrals', icon: Gift, permission: 'referrals' },
     ],
   },
   {
     label: 'Engagement',
     items: [
-      { href: '/admin/whatsapp', label: 'WhatsApp bot', icon: MessageSquare },
-      { href: '/admin/support', label: 'Support contacts', icon: UsersRound },
-      { href: '/admin/notifications', label: 'Notifications', icon: Bell },
+      { href: '/admin/whatsapp', label: 'WhatsApp bot', icon: MessageSquare, permission: 'whatsapp' },
+      { href: '/admin/support', label: 'Support contacts', icon: UsersRound, permission: 'support' },
+      { href: '/admin/notifications', label: 'Notifications', icon: Bell, permission: 'notifications' },
     ],
   },
   {
     label: 'Platform',
     items: [
-      { href: '/admin/settings', label: 'Brand settings', icon: Settings },
+      { href: '/admin/settings', label: 'Brand settings', icon: Settings, permission: 'settings' },
       { href: '/admin/tenants', label: 'Tenants', icon: Building2, superAdmin: true },
-      { href: '/admin/audit', label: 'Audit log', icon: ScrollText },
+      { href: '/admin/staff', label: 'Staff & permissions', icon: UserCog, permission: 'staff' },
+      { href: '/admin/audit', label: 'Audit log', icon: ScrollText, permission: 'audit' },
     ],
   },
 ];
@@ -89,6 +92,7 @@ const TITLES: Record<string, string> = {
   '/admin/notifications': 'Notifications',
   '/admin/settings': 'Brand settings',
   '/admin/tenants': 'Tenants',
+  '/admin/staff': 'Staff & permissions',
   '/admin/audit': 'Audit log',
 };
 
@@ -96,9 +100,11 @@ export function AdminShell({
   children,
   user,
   tenant,
+  permissions,
 }: {
   children: React.ReactNode;
   user: { firstName: string; lastName: string; email: string; role: string; avatarUrl?: string | null };
+  permissions: StaffPermission[];
   tenant: {
     name: string;
     slug: string;
@@ -114,6 +120,8 @@ export function AdminShell({
   const [menu, setMenu] = useState(false);
   const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const title = TITLES[pathname] ?? 'Admin';
+  const can = (permission: StaffPermission) => permissions.includes(permission);
+  const homeHref = STAFF_PERMISSIONS.find((item) => can(item.key))?.href ?? '/dashboard';
 
   async function logout() {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -127,7 +135,7 @@ export function AdminShell({
   const sidebar = (
     <div className="flex h-full flex-col bg-[#0B1220] text-white">
       <div className="flex h-16 items-center justify-between border-b border-white/[0.08] px-4">
-        <Link href="/admin" className="flex items-center gap-2.5">
+        <Link href={homeHref} className="flex items-center gap-2.5">
           <LogoMark name={tenant.name} logoUrl={tenant.logoUrl} className="h-8 w-8" />
           <div>
             <p className="font-display text-[13px] font-extrabold leading-tight">{tenant.name}</p>
@@ -149,12 +157,18 @@ export function AdminShell({
       </div>
 
       <nav className="mt-2 flex-1 space-y-4 overflow-y-auto px-3 py-3 scrollbar-thin">
-        {NAV.map((group) => (
+        {NAV.map((group) => {
+          const visible = group.items.filter((item) => {
+            if ('superAdmin' in item && item.superAdmin && !isSuperAdmin) return false;
+            if ('permission' in item && item.permission && !can(item.permission as StaffPermission)) return false;
+            return true;
+          });
+          if (visible.length === 0) return null;
+          return (
           <div key={group.label}>
             <p className="px-3 pb-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-white/25">{group.label}</p>
             <div className="space-y-0.5">
-              {group.items.map((item) => {
-                if ('superAdmin' in item && item.superAdmin && !isSuperAdmin) return null;
+              {visible.map((item) => {
                 const active = pathname === item.href || (item.href !== '/admin' && pathname.startsWith(`${item.href}/`));
                 const Icon = item.icon;
                 return (
@@ -174,7 +188,8 @@ export function AdminShell({
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       <div className="border-t border-white/[0.08] p-3">
@@ -212,12 +227,16 @@ export function AdminShell({
           </div>
 
           <div className="flex items-center gap-2">
-            <Link href="/admin/kyc" className="hidden items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[11px] font-semibold text-ink-600 hover:bg-ink-50 sm:inline-flex">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-500" /> KYC queue
-            </Link>
-            <Link href="/admin/transactions" className="hidden items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[11px] font-semibold text-ink-600 hover:bg-ink-50 sm:inline-flex">
-              <BarChart3 className="h-3.5 w-3.5 text-brand-600" /> Live orders
-            </Link>
+            {can('kyc') ? (
+              <Link href="/admin/kyc" className="hidden items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[11px] font-semibold text-ink-600 hover:bg-ink-50 sm:inline-flex">
+                <ShieldCheck className="h-3.5 w-3.5 text-amber-500" /> KYC queue
+              </Link>
+            ) : null}
+            {can('transactions') ? (
+              <Link href="/admin/transactions" className="hidden items-center gap-1.5 rounded-lg border border-ink-200 px-2.5 py-1.5 text-[11px] font-semibold text-ink-600 hover:bg-ink-50 sm:inline-flex">
+                <BarChart3 className="h-3.5 w-3.5 text-brand-600" /> Live orders
+              </Link>
+            ) : null}
             <div className="relative">
               <button type="button" onClick={() => setMenu((v) => !v)} className="flex items-center gap-2 rounded-xl border border-ink-200 bg-white py-1 pl-1 pr-2 hover:bg-ink-50" aria-label="Account menu">
                 <Avatar name={`${user.firstName} ${user.lastName}`} src={user.avatarUrl} className="h-7 w-7 text-[10px]" />
@@ -236,7 +255,9 @@ export function AdminShell({
                       <p className="truncate text-[10.5px] text-ink-500">{user.email}</p>
                     </div>
                     <div className="p-1.5">
-                      <Link href="/admin/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-700 hover:bg-ink-50"><Settings className="h-3.5 w-3.5" /> Settings</Link>
+                      {can('settings') ? (
+                        <Link href="/admin/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-700 hover:bg-ink-50"><Settings className="h-3.5 w-3.5" /> Settings</Link>
+                      ) : null}
                       <Link href="/dashboard" className="flex items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-700 hover:bg-ink-50"><Store className="h-3.5 w-3.5" /> Customer view</Link>
                       <button type="button" onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12px] text-rose-600 hover:bg-rose-50"><LogOut className="h-3.5 w-3.5" /> Sign out</button>
                     </div>

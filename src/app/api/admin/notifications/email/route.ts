@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { env } from '@/lib/env';
 import { emailProviderStatus, renderBrandEmail, sendNotificationEmail } from '@/lib/email';
@@ -9,7 +9,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('notifications');
   const status = emailProviderStatus();
 
   if (new URL(request.url).searchParams.get('preview') === '1') {
@@ -40,7 +40,7 @@ const testEmailSchema = z.object({
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('notifications');
   const body = await parseJson(request, testEmailSchema);
   const status = emailProviderStatus();
   const to = body.to ?? auth.user.email;

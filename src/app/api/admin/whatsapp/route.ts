@@ -1,7 +1,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providers, tenants, whatsappMessages, whatsappSessions, type TenantSettings } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { whatsappConfigSchema } from '@/lib/validation';
 import { decryptJson, encryptJson } from '@/lib/crypto';
@@ -23,7 +23,7 @@ async function getOrCreateProvider(tenantId: string) {
 }
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('whatsapp');
   const provider = await getOrCreateProvider(auth.tenant.id);
   const credentials = provider
     ? decryptJson<Record<string, string>>(provider.credentialsEncrypted, {})
@@ -81,7 +81,7 @@ export const GET = withApi(async () => {
 });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('whatsapp');
   const body = await parseJson(request, whatsappConfigSchema);
   const provider = await getOrCreateProvider(auth.tenant.id);
   const existingCreds = provider
@@ -163,7 +163,7 @@ const simulateSchema = z.object({
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('whatsapp');
   const body = await parseJson(request, simulateSchema);
   const result = await simulateInbound({ tenant: auth.tenant, phone: body.phone, text: body.text });
   return ok({ result });

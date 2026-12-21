@@ -1,4 +1,4 @@
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { revealKycId, reviewKyc } from '@/lib/services/kyc';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ const schema = z.object({
 });
 
 export const POST = withApi(async (request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('kyc');
   const { id } = await context.params;
   const body = await parseJson(request, schema);
   const result = await reviewKyc({
@@ -27,7 +27,7 @@ export const POST = withApi(async (request, context: { params: Promise<{ id: str
 });
 
 export const GET = withApi(async (_request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('kyc');
   const { id } = await context.params;
   const result = await revealKycId(auth.tenant.id, id);
   await import('@/lib/audit').then(({ writeAudit }) =>

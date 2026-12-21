@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { providerSchema } from '@/lib/validation';
 import { encryptJson } from '@/lib/crypto';
@@ -28,7 +28,7 @@ const createSchema = providerSchema.extend({
 });
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const rows = await db
     .select()
     .from(providers)
@@ -52,7 +52,7 @@ export const GET = withApi(async () => {
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const body = await parseJson(request, createSchema);
 
   const [existing] = await db

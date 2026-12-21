@@ -1,14 +1,14 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { transactions, users } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ok, paginationParams, withApi } from '@/lib/api';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('transactions');
   const { limit, offset, page } = paginationParams(request, 25);
   const url = new URL(request.url);
   const status = url.searchParams.get('status');

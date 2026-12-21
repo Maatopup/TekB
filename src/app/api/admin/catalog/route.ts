@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { billers, plans } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
 import { planPatchSchema, planSchema } from '@/lib/validation';
 import { z } from 'zod';
@@ -32,7 +32,7 @@ const updateSchema = z.discriminatedUnion('resource', [
 ]);
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('catalog');
   const [planRows, billerRows] = await Promise.all([
     db.select().from(plans).where(eq(plans.tenantId, auth.tenant.id)).orderBy(asc(plans.service), asc(plans.network), asc(plans.sortOrder)),
     db.select().from(billers).where(eq(billers.tenantId, auth.tenant.id)).orderBy(asc(billers.service), asc(billers.sortOrder)),
@@ -41,7 +41,7 @@ export const GET = withApi(async () => {
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('catalog');
   const body = await parseJson(request, mutationSchema);
 
   if (body.resource === 'plan') {
@@ -140,7 +140,7 @@ export const POST = withApi(async (request) => {
 });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('catalog');
   const body = await parseJson(request, updateSchema);
 
   if (body.resource === 'plan') {
@@ -201,7 +201,7 @@ export const PATCH = withApi(async (request) => {
 });
 
 export const DELETE = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('catalog');
   const url = new URL(request.url);
   const resource = url.searchParams.get('resource');
   const id = url.searchParams.get('id');

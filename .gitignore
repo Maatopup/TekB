@@ -4,7 +4,7 @@ out/
 dist/
 build/
 coverage/
-data/
+/data/
 setup.log
 *.db
 *.db-shm

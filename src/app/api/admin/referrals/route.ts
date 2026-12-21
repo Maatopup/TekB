@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { commissionRules, commissions, referrals, users } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
 import { commissionRuleSchema } from '@/lib/validation';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = withApi(async () => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('referrals');
   const [rules, referralRows, commissionRows, topReferrers] = await Promise.all([
     db.select().from(commissionRules).where(eq(commissionRules.tenantId, auth.tenant.id)),
     db
@@ -58,7 +58,7 @@ export const GET = withApi(async () => {
 });
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('referrals');
   const data = await parseJson(request, commissionRuleSchema);
   const [created] = await withTransaction(async (tx) =>
     tx
@@ -81,7 +81,7 @@ export const POST = withApi(async (request) => {
 const updateSchema = commissionRuleSchema.partial().extend({ id: z.string().min(1) });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('referrals');
   const data = await parseJson(request, updateSchema);
   const [existing] = await db
     .select()
@@ -109,7 +109,7 @@ export const PATCH = withApi(async (request) => {
 });
 
 export const DELETE = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('referrals');
   const id = new URL(request.url).searchParams.get('id');
   if (!id) throw new ApiError(422, 'Missing id', 'id_required');
   await withTransaction(async (tx) =>

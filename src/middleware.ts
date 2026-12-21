@@ -69,6 +69,8 @@ export function middleware(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   if (slug && SLUG_PATTERN.test(slug)) headers.set('x-tenant-slug', slug);
+  // Server layouts need the path to enforce section-level staff permissions.
+  headers.set('x-pathname', url.pathname);
 
   // Embedded-preview fallback when the browser blocks third-party cookies.
   // The token still has to pass JWT + session-database validation downstream,

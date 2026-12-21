@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { adapterSupportsService } from '@/lib/providers/capabilities';
 import { z } from 'zod';
@@ -26,7 +26,7 @@ const schema = z.object({
 });
 
 export const PATCH = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const body = await parseJson(request, schema);
 
   await withTransaction(async (tx) => {

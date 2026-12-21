@@ -10,6 +10,7 @@ import { generateReferralCode, hashToken, sha256 } from './crypto';
 import { ApiError } from './api';
 import { resolveTenant } from './tenant';
 import { isAdminRole } from './constants';
+import { hasPermission, type StaffPermission } from './permissions';
 import type { AuthContext, Tenant, User } from './types';
 
 export const SESSION_COOKIE = 'tekb_session';
@@ -176,6 +177,18 @@ export async function requireAdmin(): Promise<AuthContext> {
   return auth;
 }
 
+/**
+ * Route guard for an admin section. ADMIN and SUPER_ADMIN hold every
+ * permission; STAFF must have been granted the specific capability.
+ */
+export async function requirePermission(permission: StaffPermission): Promise<AuthContext> {
+  const auth = await requireAdmin();
+  if (!hasPermission(auth.user, permission)) {
+    throw new ApiError(403, 'You do not have permission to perform this action', 'forbidden');
+  }
+  return auth;
+}
+
 export async function requireSuperAdmin(): Promise<AuthContext> {
   const auth = await requireAdmin();
   if (auth.user.role !== 'SUPER_ADMIN') {
@@ -243,6 +256,7 @@ export async function createUserWithWallet(input: {
   password: string;
   referralCode?: string | null;
   role?: 'USER' | 'ADMIN' | 'STAFF' | 'SUPER_ADMIN';
+  permissions?: string[] | null;
   kycStatus?: string;
   ip?: string;
 }): Promise<User> {
@@ -271,6 +285,7 @@ export async function createUserWithWallet(input: {
         passwordHash,
         referralCode,
         role: input.role ?? 'USER',
+        permissionsJson: input.permissions ?? null,
         kycStatus: input.kycStatus ?? 'UNVERIFIED',
         kycLevel: input.kycStatus === 'VERIFIED' ? 1 : 0,
         emailVerifiedAt: new Date(),

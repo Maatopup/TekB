@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { withTransaction } from '@/db';
 import { tenantAssets, tenants } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, requestIp, withApi } from '@/lib/api';
 import { writeAudit } from '@/lib/audit';
 import { invalidateTenantCache } from '@/lib/tenant';
@@ -51,7 +51,7 @@ function logoUrlFor(tenantId: string) {
 }
 
 export const POST = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('settings');
 
   let form: FormData;
   try {
@@ -140,7 +140,7 @@ export const POST = withApi(async (request) => {
 });
 
 export const DELETE = withApi(async (request) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('settings');
 
   await withTransaction(async (tx) => {
     const [tenant] = await tx

@@ -7,7 +7,7 @@ import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import { useToast } from '@/components/toast';
-import { PROVIDER_CREDENTIAL_FIELDS } from '@/lib/providers/presets';
+import { PROVIDER_CREDENTIAL_FIELDS, defaultProviderConfig } from '@/lib/providers/presets';
 import { adapterSupportsService } from '@/lib/providers/capabilities';
 
 interface Provider {
@@ -27,6 +27,31 @@ interface Provider {
   configJson: Record<string, unknown> | null;
 }
 
+interface RouteDiagnostic {
+  providerId: string;
+  providerName: string;
+  adapterKey: string;
+  providerStatus: string;
+  routeEnabled: boolean;
+  priority: number;
+  hasCredentials: boolean;
+  endpoint: string | null;
+  purchaseUrl: string | null;
+  networkMappingRequired: boolean;
+  networkCodes: string[];
+  ready: boolean;
+  issueCode: string | null;
+  issue: string | null;
+}
+
+interface ServiceDiagnostics {
+  service: string;
+  network: string | null;
+  readyCount: number;
+  routes: RouteDiagnostic[];
+  summary: string;
+}
+
 interface ProviderService {
   id: string;
   providerId: string;
@@ -40,6 +65,7 @@ interface ProviderService {
 }
 
 const SERVICES = ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'] as const;
+const NETWORK_KEYS = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'] as const;
 const ADAPTERS = [
   { value: 'mock', label: 'Sandbox simulator (mock)', kind: 'VTU' },
   { value: 'tekbhub', label: 'TekB Hub', kind: 'VTU' },
@@ -112,6 +138,37 @@ function CredentialFields({
   );
 }
 
+function NetworkCodeFields({
+  values,
+  onChange,
+}: {
+  values: Record<string, string>;
+  onChange: (key: string, value: string) => void;
+}) {
+  return (
+    <div className="mt-2 rounded-xl border border-ink-200 bg-ink-50/50 p-3">
+      <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Provider network IDs</p>
+      <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
+        Only needed when your provider uses numeric network IDs (Maatopup does). Copy each ID from the provider
+        dashboard; leave blank when the provider accepts MTN/GLO/AIRTEL/9MOBILE names.
+      </p>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {NETWORK_KEYS.map((network) => (
+          <Field key={network} label={network} htmlFor={`network-code-${network}`}>
+            <Input
+              id={`network-code-${network}`}
+              inputMode="numeric"
+              value={values[network] ?? ''}
+              onChange={(event) => onChange(network, event.target.value)}
+              placeholder="e.g. 1"
+            />
+          </Field>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function ProvidersClient() {
   const { toast } = useToast();
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -122,6 +179,10 @@ export function ProvidersClient() {
   const [editing, setEditing] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [savingRoutes, setSavingRoutes] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<ServiceDiagnostics[]>([]);
+  const [diagnosticsLoading, setDiagnosticsLoading] = useState(true);
+
+  const [networkCodes, setNetworkCodes] = useState<Record<string, string>>({});
 
   const [form, setForm] = useState({
     name: '',
@@ -132,6 +193,19 @@ export function ProvidersClient() {
     services: ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'],
     credentials: {} as Record<string, string>,
   });
+
+  const loadDiagnostics = useCallback(async () => {
+    setDiagnosticsLoading(true);
+    try {
+      const data = await api<{ diagnostics: ServiceDiagnostics[] }>('/api/admin/providers/diagnostics');
+      setDiagnostics(data.diagnostics);
+    } catch {
+      // Readiness is a helpful extra; the provider list still works without it.
+      setDiagnostics([]);
+    } finally {
+      setDiagnosticsLoading(false);
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,14 +218,90 @@ export function ProvidersClient() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+    await loadDiagnostics();
+  }, [toast, loadDiagnostics]);
 
   useEffect(() => { void load(); }, [load]);
 
+  function openAdd() {
+    setError(null);
+    setNetworkCodes({});
+    setForm({
+      name: '',
+      slug: '',
+      adapterKey: 'mock',
+      baseUrl: '',
+      config: '{}',
+      services: [...SERVICES],
+      credentials: {},
+    });
+    setAddOpen(true);
+  }
+
+  function openConfig(provider: Provider) {
+    const config = (provider.configJson ?? {}) as Record<string, unknown>;
+    const savedCodes = (config.networkCodes ?? {}) as Record<string, string>;
+    setNetworkCodes(
+      Object.fromEntries(
+        NETWORK_KEYS.map((network) => [
+          network,
+          savedCodes[network] ?? savedCodes[network.toUpperCase()] ?? '',
+        ]),
+      ),
+    );
+    setEditing(provider);
+    setError(null);
+    setForm((current) => ({
+      ...current,
+      credentials: {},
+      config: JSON.stringify(config, null, 2),
+    }));
+  }
+
+  function mergedConfig(base: string): Record<string, unknown> {
+    const parsed = JSON.parse(base || '{}') as Record<string, unknown>;
+    const codes = Object.fromEntries(
+      Object.entries(networkCodes)
+        .map(([key, value]) => [key, value.trim()])
+        .filter(([, value]) => Boolean(value)),
+    );
+    if (Object.keys(codes).length > 0) {
+      parsed.networkCodes = { ...((parsed.networkCodes as Record<string, string>) ?? {}), ...codes };
+    }
+    return parsed;
+  }
+
+  function restoreRecommended() {
+    const adapterKey = editing?.adapterKey ?? form.adapterKey;
+    let current: Record<string, unknown> = {};
+    try {
+      current = JSON.parse(form.config || '{}') as Record<string, unknown>;
+    } catch {
+      /* replace invalid JSON with the preset */
+    }
+    const defaults = defaultProviderConfig(adapterKey) as Record<string, unknown>;
+    const codes = {
+      ...((current.networkCodes as Record<string, string>) ?? {}),
+      ...networkCodes,
+    };
+    setForm((value) => ({
+      ...value,
+      config: JSON.stringify(
+        {
+          ...defaults,
+          ...(codes && Object.keys(codes as Record<string, string>).length > 0 ? { networkCodes: codes } : {}),
+        },
+        null,
+        2,
+      ),
+    }));
+  }
+
   async function addProvider() {
     setError(null);
+    let parsedConfig: Record<string, unknown>;
     try {
-      JSON.parse(form.config || '{}');
+      parsedConfig = mergedConfig(form.config);
     } catch {
       setError('Config must be valid JSON');
       return;
@@ -168,7 +318,7 @@ export function ProvidersClient() {
           status: 'ACTIVE',
           baseUrl: form.baseUrl || undefined,
           credentials: credentialsFor(form.adapterKey, form.credentials),
-          config: JSON.parse(form.config || '{}'),
+          config: parsedConfig,
           services: form.services.map((service, index) => ({ service, enabled: true, priority: 10 + index })),
         },
       });
@@ -188,7 +338,7 @@ export function ProvidersClient() {
     setError(null);
     let parsedConfig: Record<string, unknown>;
     try {
-      parsedConfig = JSON.parse(form.config || '{}') as Record<string, unknown>;
+      parsedConfig = mergedConfig(form.config);
     } catch {
       setError('Provider config must be valid JSON');
       return;
@@ -327,7 +477,69 @@ export function ProvidersClient() {
           <span className="badge badge-danger">{providers.filter((p) => p.healthStatus === 'DOWN').length} down</span>
           <span className="badge badge-neutral">{providers.length} total</span>
         </div>
-        <Button size="sm" onClick={() => { setAddOpen(true); setError(null); }}><Plus className="h-3.5 w-3.5" /> Connect provider</Button>
+        <Button size="sm" onClick={openAdd}><Plus className="h-3.5 w-3.5" /> Connect provider</Button>
+      </div>
+
+      <div className="card mb-4 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3">
+          <div>
+            <p className="flex items-center gap-1.5 text-[13px] font-bold text-ink-900">
+              <ShieldAlert className="h-4 w-4 text-brand-600" /> Purchase readiness
+            </p>
+            <p className="text-[11px] text-ink-500">
+              This is the exact check a sale performs before your wallet is debited. A red section means the order
+              cannot leave this server.
+            </p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void loadDiagnostics()} loading={diagnosticsLoading} icon={diagnosticsLoading ? undefined : <RefreshCw className="h-3.5 w-3.5" />}>
+            Re-check
+          </Button>
+        </div>
+        {diagnosticsLoading && diagnostics.length === 0 ? (
+          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => <div key={i} className="skeleton h-16" />)}
+          </div>
+        ) : diagnostics.length === 0 ? (
+          <p className="p-4 text-[11.5px] text-ink-500">Connect a provider to see purchase readiness.</p>
+        ) : (
+          <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {diagnostics.map((item) => {
+              const blocked = item.readyCount === 0;
+              const critical = blocked && (item.service === 'DATA' || item.service === 'AIRTIME');
+              return (
+                <div
+                  key={item.service}
+                  className={cn(
+                    'rounded-xl border px-3 py-2.5',
+                    critical ? 'border-rose-200 bg-rose-50/60' : blocked ? 'border-amber-200 bg-amber-50/50' : 'border-emerald-200 bg-emerald-50/40',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11.5px] font-bold text-ink-900">{item.service.replace('_', ' ')}</p>
+                    <span className={cn('badge !text-[9px]', blocked ? 'badge-danger' : 'badge-success')}>
+                      {blocked ? 'blocked' : `${item.readyCount} ready`}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-ink-600">{item.summary}</p>
+                  {item.routes.length > 0 ? (
+                    <div className="mt-1.5 space-y-0.5">
+                      {item.routes.slice(0, 3).map((route) => (
+                        <p key={route.providerId} className="truncate text-[9.5px] text-ink-500">
+                          <span className={route.ready ? 'font-semibold text-emerald-700' : 'font-semibold text-rose-700'}>
+                            {route.ready ? '✓' : '×'} {route.providerName}
+                          </span>
+                          {route.ready
+                            ? ` · ${route.adapterKey === 'mock' ? 'in-process sandbox' : route.endpoint ?? 'purchase endpoint'}${route.networkMappingRequired ? ` · IDs: ${route.networkCodes.length > 0 ? route.networkCodes.join(', ') : 'missing'}` : ''}`
+                            : ` · ${route.issue}`}
+                        </p>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -373,7 +585,7 @@ export function ProvidersClient() {
                 <Button size="sm" variant="outline" onClick={() => testProvider(provider)} loading={busyId === provider.id} icon={busyId !== provider.id ? <Activity className="h-3.5 w-3.5" /> : undefined}>
                   Test
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => { setEditing(provider); setError(null); setForm((f) => ({ ...f, credentials: {}, config: JSON.stringify(provider.configJson ?? {}, null, 2) })); }}>
+                <Button size="sm" variant="ghost" onClick={() => openConfig(provider)}>
                   <Settings2 className="h-3.5 w-3.5" /> Configure
                 </Button>
                 <Button size="sm" variant={provider.status === 'ACTIVE' ? 'ghost' : 'primary'} onClick={() => toggleStatus(provider)}>
@@ -532,9 +744,12 @@ export function ProvidersClient() {
           values={form.credentials}
           onChange={(key, value) => setForm((current) => ({ ...current, credentials: { ...current.credentials, [key]: value } }))}
         />
-        <Field label="Advanced config (JSON)" htmlFor="p-config" hint="Endpoint paths and field mappings — prefilled from adapter presets" className="mt-3">
-          <textarea id="p-config" rows={4} className="input font-mono text-[11px]" value={form.config} onChange={(e) => setForm({ ...form, config: e.target.value })} />
-        </Field>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Advanced config (JSON)</p>
+          <button type="button" onClick={restoreRecommended} className="text-[10px] font-semibold text-brand-700 hover:underline">Restore recommended endpoints</button>
+        </div>
+        <textarea id="p-config" rows={4} className="input mt-1 font-mono text-[11px]" value={form.config} onChange={(e) => setForm({ ...form, config: e.target.value })} />
+        <NetworkCodeFields values={networkCodes} onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))} />
         <div className="mt-3">
           <p className="label">Services</p>
           <div className="flex flex-wrap gap-2">
@@ -579,19 +794,18 @@ export function ProvidersClient() {
                 <option value="MAINTENANCE">Maintenance</option>
               </Select>
             </Field>
-            <Field
-              label="Advanced config (JSON)"
-              htmlFor="e-config"
-              hint="Endpoints, auth header, field mappings and provider network IDs."
-            >
-              <textarea
-                id="e-config"
-                rows={7}
-                className="input font-mono text-[11px]"
-                value={form.config}
-                onChange={(event) => setForm({ ...form, config: event.target.value })}
-              />
-            </Field>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Advanced config (JSON)</p>
+              <button type="button" onClick={restoreRecommended} className="text-[10px] font-semibold text-brand-700 hover:underline">Restore recommended endpoints</button>
+            </div>
+            <textarea
+              id="e-config"
+              rows={7}
+              className="input font-mono text-[11px]"
+              value={form.config}
+              onChange={(event) => setForm({ ...form, config: event.target.value })}
+            />
+            <NetworkCodeFields values={networkCodes} onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))} />
             <div className="rounded-xl bg-ink-50 p-3">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Replace credentials</p>
               <p className="mt-0.5 text-[10.5px] text-ink-500">Only the credentials this provider needs are shown.</p>

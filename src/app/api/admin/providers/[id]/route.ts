@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
-import { requireAdmin } from '@/lib/auth';
+import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { encryptJson } from '@/lib/crypto';
 import { writeAudit } from '@/lib/audit';
@@ -20,7 +20,7 @@ const schema = z.object({
 });
 
 export const PATCH = withApi(async (request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const { id } = await context.params;
   const body = await parseJson(request, schema);
 
@@ -68,7 +68,7 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
 });
 
 export const DELETE = withApi(async (request, context: { params: Promise<{ id: string }> }) => {
-  const auth = await requireAdmin();
+  const auth = await requirePermission('providers');
   const { id } = await context.params;
   const [provider] = await db
     .select()
