@@ -4,8 +4,13 @@ This guide deploys TekB as a **Node.js application** on cPanel using the
 **Setup Node.js App** feature (Phusion Passenger). TekB is a Next.js 15 app
 with a file-based SQLite database; it does **not** need MySQL.
 
-The deployment ZIP is `tekb-cpanel-deployment.zip`. Upload and extract it into
-the application root described below.
+Two archives are provided:
+
+- `tekb-cpanel-deployment.zip` — source ZIP for Terminal/SSH installs.
+- `tekb-cpanel-prebuilt.zip` — includes the production `.next` build, for
+  **cPanel UI only / no Terminal** installs.
+
+Upload and extract the one you need into the application root described below.
 
 ---
 
@@ -17,7 +22,7 @@ the application root described below.
 | Node.js | **22.13 or newer** (22.22 LTS recommended) |
 | Memory | 1 GB available for the Node process/build |
 | Disk | ~1.5 GB (dependencies + `.next` build + database) |
-| Access | cPanel Terminal or SSH recommended |
+| Access | cPanel File Manager + Setup Node.js App; Terminal optional |
 | Domain | A domain/subdomain with SSL enabled |
 
 > **Important:** TekB uses Node's built-in `node:sqlite` module. Node.js 20 and
@@ -46,6 +51,11 @@ the application root described below.
 Keep the application root **outside `public_html`**. The Node process serves
 the site; do not point a static document root at the source folder.
 
+> **No Terminal?** Use `tekb-cpanel-prebuilt.zip` and keep the mode
+> **Production**; it already contains `.next`. If you use the normal source ZIP,
+> set the mode to **Development** for the initial `Run NPM Install` and
+> `cpanel-setup`, then switch back to **Production** before the final restart.
+
 ---
 
 ## 3. Upload the application
@@ -72,12 +82,23 @@ The ZIP deliberately excludes `node_modules/`, `.next/`, `data/`, `.env` and
 
 ## 4. Create the environment file
 
+### With Terminal
+
 ```bash
 cd ~/tekb
 cp .env.example .env
 chmod 600 .env
 nano .env
 ```
+
+### Without Terminal (File Manager)
+
+1. In **File Manager**, open the application root (`~/tekb`).
+2. Click **Settings** (top right) and enable **Show Hidden Files (dotfiles)**.
+3. Right-click `.env.example` → **Copy**, and name the copy `.env`.
+4. Right-click `.env` → **Edit**.
+5. Paste the values below, then click **Save Changes**.
+6. Right-click `.env` → **Change Permissions** → set `0600` (owner read/write only).
 
 At minimum, set:
 
@@ -100,13 +121,26 @@ ALLOW_INSECURE_DEV_SECRETS="false"
 SESSION_DAYS="30"
 ```
 
-Generate the secrets on the server:
+Generate three **different** secrets.
+
+**With Terminal:**
 
 ```bash
 openssl rand -hex 32   # AUTH_SECRET
 openssl rand -hex 32   # ENCRYPTION_KEY
 openssl rand -hex 32   # CRON_SECRET
 ```
+
+**Without Terminal (browser):** open any page in Chrome/Edge/Firefox, press
+**F12 → Console**, paste this line, and press Enter. Run it three times for the
+three values:
+
+```js
+crypto.getRandomValues(new Uint8Array(32)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '')
+```
+
+It generates 64 random hex characters locally in your browser; nothing is sent
+to a third-party site. Do not reuse the same value for two settings.
 
 Optional integrations can be filled in later:
 
@@ -145,6 +179,11 @@ Brevo account, otherwise Brevo rejects the message.
 
 ## 5. Install, migrate, seed and build
 
+There are two supported paths. Use **Option B** when cPanel has no Terminal.
+On shared hosting, Option B is also safer because the build is already done.
+
+### Option A — Terminal / SSH
+
 Activate the cPanel Node virtual environment. cPanel shows the exact path on
 the Setup Node.js App page, typically:
 
@@ -159,8 +198,40 @@ cd ~/tekb
 npm ci --include=dev
 npm run db:migrate
 npm run db:seed       # FIRST INSTALL ONLY — see warning below
-npm run build
+npm run build:prod
 ```
+
+### Option B — No Terminal (recommended for cPanel UI only)
+
+Use **`tekb-cpanel-prebuilt.zip`** for this path. It already contains the
+production `.next` build, so the server does **not** need to compile anything.
+The normal source ZIP also works if you run `cpanel-setup` from the UI (see the
+note at the end of this section).
+
+1. Create the Node.js application in **Production** mode with Node 22, startup
+   file `server.js` (§2).
+2. Upload and extract `tekb-cpanel-prebuilt.zip` into the application root
+   (§3).
+3. Create `.env` in File Manager (§4).
+4. In **Setup Node.js App**, click **Edit** next to the application.
+5. Click **Run NPM Install** and wait for it to finish.
+6. Click **Run JS Script**, enter `db:migrate`, and click **OK**.
+7. Click **Run JS Script** again, enter `db:seed`, and click **OK**. This is
+   **first install only** — see the warning below.
+8. Click **Restart**.
+9. Open `https://app.yourdomain.com/api/health`. It must return
+   `{"ok":true,...}`. Then open `/login`.
+
+`Run JS Script` executes a script from the `scripts` section of `package.json`
+in the application root. The prebuilt ZIP needs no `build` step. If your cPanel
+shows individual scripts, the two names above are exactly `db:migrate` and
+`db:seed`.
+
+> **If you only have the source ZIP:** set the app mode to **Development**,
+> run **Run NPM Install**, then run **Run JS Script** → `cpanel-setup`
+> (migrate + seed + build), and finally switch the app back to **Production**
+> and restart. Development mode is needed only so cPanel installs the
+> build-time devDependencies. The prebuilt ZIP avoids this entirely.
 
 ### About `npm run db:seed`
 
@@ -187,7 +258,7 @@ sign in with. For a production launch, seed once, then replace the demo data.
 ### If `npm ci` or the build runs out of memory
 
 ```bash
-NODE_OPTIONS=--max-old-space-size=1024 npm run build
+NODE_OPTIONS=--max-old-space-size=1024 npm run build:prod
 ```
 
 Use `npm install --no-audit --no-fund` instead of `npm ci` only if the host
@@ -265,7 +336,7 @@ the cPanel server.
 | Web push | `.env` (`VAPID_*`) |
 
 After editing `.env`, restart the Node application. Changes to
-`NEXT_PUBLIC_*` values require a new `npm run build`.
+`NEXT_PUBLIC_*` values require a new `npm run build:prod`.
 
 ---
 
@@ -288,6 +359,10 @@ cover the application root, but verify the database and `.env` are included.
 
 ## 10. Updating an existing installation
 
+Always back up `data/tekb.db` and `.env` before replacing files.
+
+### With Terminal
+
 ```bash
 cd ~/tekb
 # 1. Back up data/tekb.db and .env first.
@@ -296,13 +371,25 @@ cd ~/tekb
 source /home/USERNAME/nodevenv/tekb/22/bin/activate
 npm ci --include=dev
 npm run db:migrate
-npm run build
+npm run build:prod
 # 4. Start/Restart the app.
 ```
 
+### Without Terminal
+
+1. Back up `data/tekb.db` and `.env` with File Manager.
+2. **Stop** the app in **Setup Node.js App**.
+3. Upload and extract the new ZIP into the application root. Keep your existing
+   `.env` and `data/` folder.
+4. Click **Edit** → **Run NPM Install**.
+5. Click **Run JS Script**:
+   - prebuilt ZIP → `db:migrate`
+   - source ZIP → `cpanel-upgrade` (migrate + build)
+6. Click **Restart** and check `/api/health`.
+
 Do **not** run `db:seed` on an existing production database.
 
-If only application code changed, `npm install` and `npm run build` are still
+If only application code changed, `npm install` and `npm run build:prod` are still
 recommended after source updates.
 
 ---
@@ -312,13 +399,13 @@ recommended after source updates.
 | Symptom | Fix |
 | --- | --- |
 | `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite` | Select Node.js 22.13+ for the app and restart. |
-| `Could not find a production build` | Run `npm run build` in the app virtualenv, then restart. |
+| `Could not find a production build` | Use the prebuilt ZIP, or run **Run JS Script** → `build` / `cpanel-setup`, then restart. |
 | Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. |
 | `SQLITE_CANTOPEN` / database readonly | Ensure `~/tekb/data` exists and is writable by the cPanel user: `mkdir -p data && chmod -R u+rwX data`. |
 | Login succeeds but redirects to `/login` | Check `APP_URL`, `COOKIE_SECURE=true` with HTTPS, and that the domain matches the application URL. |
 | Emails show `SIMULATED` | Add `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`, verify the sender in Brevo, restart. |
 | Build killed / out of memory | Build with `NODE_OPTIONS=--max-old-space-size=1024`; ask the host for more memory. |
-| Uploaded files not served | Static files belong in `public/` before `npm run build`; database-backed assets are served by API routes. |
+| Uploaded files not served | Static files belong in `public/` before `npm run build:prod`; database-backed assets are served by API routes. |
 | Admin page shows no data | Run `npm run db:migrate`; seed once on a fresh database; check the correct domain resolves to the intended tenant. |
 | Cron returns 401 | The `secret` query value must exactly equal `CRON_SECRET`. |
 
@@ -342,11 +429,17 @@ recommended after source updates.
 
 ## 13. ZIP contents
 
+Two archives are provided:
+
+- **`tekb-cpanel-deployment.zip`** — source archive for Terminal/SSH installs.
+- **`tekb-cpanel-prebuilt.zip`** — same files plus the production `.next`
+  build. Use this for the no-terminal path; no build step is required.
+
 ```text
 server.js                 cPanel/Passenger startup file
 package.json              Node 22 engine + scripts
 package-lock.json         reproducible install
-next.config.ts            Next.js config
+next.config.mjs           Next.js config
 src/                      application source
 scripts/                  migrate + seed scripts
 drizzle/                  SQLite migrations and journal
@@ -354,7 +447,8 @@ public/                   static assets
 .env.example              environment template
 CPANEL_DEPLOYMENT.md      this guide
 README.md                 product and developer documentation
+.next/                    prebuilt archive only (cache excluded)
 ```
 
-Not included: `node_modules/`, `.next/`, `data/`, `.env`, `.git/`, demo
-database, Android project and generated build artifacts.
+Not included: `node_modules/`, `data/`, `.env`, `.git/`, demo database,
+Android project and build caches. The source archive also excludes `.next/`.

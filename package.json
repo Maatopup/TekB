@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
+    "build:prod": "NODE_ENV=production next build",
     "start": "next start -H :: -p 3000",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
@@ -16,6 +17,8 @@
     "db:seed": "tsx scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "setup": "npm run db:migrate && npm run db:seed",
+    "cpanel-setup": "npm run db:migrate && npm run db:seed && npm run build:prod",
+    "cpanel-upgrade": "npm run db:migrate && npm run build:prod",
     "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
@@ -33,6 +36,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.3.1",
+    "tsx": "^4.20.6",
     "web-push": "3.6.7",
     "zod": "4.6.7"
   },
@@ -48,7 +52,6 @@
     "drizzle-kit": "^0.31.8",
     "postcss": "8.5.6",
     "tailwindcss": "3.4.19",
-    "tsx": "^4.20.6",
     "typescript": "5.9.3"
   }
 }
