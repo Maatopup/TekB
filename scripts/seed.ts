@@ -23,7 +23,12 @@ import * as schema from '../src/db/schema';
 import { encrypt } from '../src/lib/crypto';
 import { defaultProviderConfig } from '../src/lib/providers/presets';
 
-process.loadEnvFile?.('.env');
+try {
+  process.loadEnvFile?.('.env');
+} catch (error) {
+  // .env is optional when the host already injects the environment.
+  if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+}
 
 const DB_URL = (process.env.DATABASE_URL ?? 'file:./data/tekb.db').replace(/^file:/, '');
 const DB_FILE = path.isAbsolute(DB_URL) ? DB_URL : path.join(process.cwd(), DB_URL);
