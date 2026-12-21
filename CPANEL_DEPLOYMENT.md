@@ -106,6 +106,10 @@ At minimum, set:
 NODE_ENV="production"
 DATABASE_URL="file:./data/tekb.db"
 
+# First-run auto setup: create schema + demo tenant when the DB is missing/empty.
+# Set to "false" to disable and run db:migrate / db:seed manually.
+AUTO_SETUP="true"
+
 # Generate with: openssl rand -hex 32
 AUTH_SECRET="replace-with-64-hex-characters"
 ENCRYPTION_KEY="replace-with-another-64-hex-characters"
@@ -215,29 +219,38 @@ note at the end of this section).
 3. Create `.env` in File Manager (§4).
 4. In **Setup Node.js App**, click **Edit** next to the application.
 5. Click **Run NPM Install** and wait for it to finish.
-6. Click **Run JS Script**, enter `db:migrate`, and click **OK**.
-7. Click **Run JS Script** again, enter `db:seed`, and click **OK**. This is
-   **first install only** — see the warning below.
-8. Click **Restart**.
-9. Open `https://app.yourdomain.com/api/health`. It must return
+6. Click **Restart**.
+7. Open `https://app.yourdomain.com/api/health`. It must return
    `{"ok":true,...}`. Then open `/login`.
 
+On the first start, `server.js` checks the database. If it is missing or has no
+tenants, it automatically applies all migrations and seeds the demo tenant
+before starting Next.js. The result is written to **`setup.log`** in the
+application root, so you can confirm it in File Manager. On later restarts it
+prints `database already initialised` and does nothing.
+
+If you prefer to run the steps manually, or if auto-setup is disabled with
+`AUTO_SETUP="false"`, use **Run JS Script**:
+
+1. Enter `db:migrate` → **OK**
+2. Enter `db:seed` → **OK** (first install only — see warning below)
+3. **Restart**
+
 `Run JS Script` executes a script from the `scripts` section of `package.json`
-in the application root. The prebuilt ZIP needs no `build` step. If your cPanel
-shows individual scripts, the two names above are exactly `db:migrate` and
-`db:seed`.
+in the application root. The prebuilt ZIP needs no `build` step.
 
 > **If you only have the source ZIP:** set the app mode to **Development**,
-> run **Run NPM Install**, then run **Run JS Script** → `cpanel-setup`
-> (migrate + seed + build), and finally switch the app back to **Production**
-> and restart. Development mode is needed only so cPanel installs the
-> build-time devDependencies. The prebuilt ZIP avoids this entirely.
+> run **Run NPM Install**, then switch back to **Production** and restart.
+> `server.js` performs the first-run setup automatically. Alternatively run
+> **Run JS Script** → `cpanel-setup` while in Development mode.
 
 ### About `npm run db:seed`
 
 `db:seed` **deletes and recreates all tenant data** in the configured database.
-Run it only on a fresh installation. It creates the demo brand, catalogue,
-providers and these logins:
+Run it only on a fresh installation. The automatic first-run setup in
+`server.js` calls it only when the database is missing or has no tenants, so a
+normal restart never reseeds an existing database. It creates the demo brand,
+catalogue, providers and these logins:
 
 | Role | Email | Password |
 | --- | --- | --- |

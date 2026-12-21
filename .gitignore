@@ -5,6 +5,7 @@ dist/
 build/
 coverage/
 data/
+setup.log
 *.db
 *.db-shm
 *.db-wal
