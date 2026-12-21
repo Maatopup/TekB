@@ -26,6 +26,3 @@ android/local.properties
 android/keystore.properties
 android/*.jks
 android/*.keystore
-
-# cPanel deployment artifacts
-deploy/
