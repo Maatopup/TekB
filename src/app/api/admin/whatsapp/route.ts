@@ -2,13 +2,14 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providers, tenants, whatsappMessages, whatsappSessions, type TenantSettings } from '@/db/schema';
 import { requirePermission } from '@/lib/auth';
-import { ok, parseJson, requestIp, withApi } from '@/lib/api';
+import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
 import { whatsappConfigSchema } from '@/lib/validation';
 import { decryptJson, encryptJson } from '@/lib/crypto';
 import { simulateInbound, tenantPublicUrl } from '@/lib/services/whatsapp';
 import { writeAudit } from '@/lib/audit';
 import { getWalletForUser } from '@/lib/services/wallet';
 import { z } from 'zod';
+import { env } from '@/lib/env';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,13 @@ async function getOrCreateProvider(tenantId: string) {
   const [existing] = await db
     .select()
     .from(providers)
-    .where(and(eq(providers.tenantId, tenantId), eq(providers.adapterKey, 'whatsapp')))
+    .where(
+      and(
+        eq(providers.tenantId, tenantId),
+        eq(providers.adapterKey, 'whatsapp'),
+        eq(providers.kind, 'MESSAGING'),
+      ),
+    )
     .limit(1);
   return existing ?? null;
 }
@@ -68,9 +75,16 @@ export const GET = withApi(async () => {
           phoneNumberId: config.phoneNumberId ?? '',
           businessAccountId: config.businessAccountId ?? '',
           hasAccessToken: Boolean(credentials.accessToken),
-          hasAppSecret: Boolean(credentials.appSecret),
-          verifyToken: credentials.verifyToken ?? '',
+          hasAppSecret: Boolean(credentials.appSecret || env.whatsapp.appSecret),
+          verifyToken: credentials.verifyToken || env.whatsapp.verifyToken,
           accessTokenLastFour: credentials.accessToken?.slice(-4) ?? null,
+          canSend:
+            provider.status === 'ACTIVE' &&
+            Boolean(String(config.phoneNumberId ?? '').trim()) &&
+            Boolean(credentials.accessToken?.trim()),
+          canReceive:
+            Boolean(credentials.appSecret?.trim() || env.whatsapp.appSecret) &&
+            Boolean(credentials.verifyToken?.trim() || env.whatsapp.verifyToken),
         }
       : null,
     webhookPath: '/api/webhooks/whatsapp',
@@ -100,12 +114,35 @@ export const PATCH = withApi(async (request) => {
     ...(body.businessAccountId !== undefined ? { businessAccountId: body.businessAccountId } : {}),
   };
 
+  if (body.enabled === true) {
+    const missing: string[] = [];
+    if (!String(config.phoneNumberId ?? '').trim()) missing.push('Phone number ID');
+    if (!String(credentials.accessToken ?? '').trim()) missing.push('Access token');
+    if (!String(credentials.appSecret ?? '').trim() && !env.whatsapp.appSecret) missing.push('App secret');
+    if (missing.length > 0) {
+      const list =
+        missing.length === 1
+          ? missing[0]
+          : `${missing.slice(0, -1).join(', ')} and ${missing[missing.length - 1]}`;
+      throw new ApiError(
+        422,
+        `Add the Meta ${list} before turning the WhatsApp bot on.`,
+        'whatsapp_credentials_required',
+      );
+    }
+  }
+
   await withTransaction(async (tx) => {
     if (provider) {
       await tx
         .update(providers)
         .set({
-          status: body.enabled === false ? 'DISABLED' : 'ACTIVE',
+          status:
+            body.enabled === undefined
+              ? provider.status
+              : body.enabled
+                ? 'ACTIVE'
+                : 'DISABLED',
           credentialsEncrypted: encryptJson(credentials),
           configJson: config,
           updatedAt: new Date(),
@@ -118,7 +155,7 @@ export const PATCH = withApi(async (request) => {
         slug: 'whatsapp-cloud',
         adapterKey: 'whatsapp',
         kind: 'MESSAGING',
-        status: body.enabled === false ? 'DISABLED' : 'ACTIVE',
+        status: body.enabled === true ? 'ACTIVE' : 'DISABLED',
         credentialsEncrypted: encryptJson(credentials),
         configJson: config,
       });

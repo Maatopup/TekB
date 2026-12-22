@@ -16,9 +16,11 @@ const PRESETS = [1000, 2000, 5000, 10000, 20000, 50000];
 export function BuyElectricityForm({
   billers,
   balance,
+  hasTransactionPin,
 }: {
   billers: BillerOption[];
   balance: number;
+  hasTransactionPin: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -29,6 +31,7 @@ export function BuyElectricityForm({
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [amount, setAmount] = useState('5000');
+  const [pin, setPin] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PurchaseResultData | null>(null);
@@ -81,6 +84,10 @@ export function BuyElectricityForm({
 
   async function pay() {
     if (!verification) return;
+    if (hasTransactionPin && !/^\d{4}$/.test(pin)) {
+      setError('Enter your 4-digit transaction PIN');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -96,11 +103,13 @@ export function BuyElectricityForm({
           recipientName: verification.customerName,
           idempotencyKey,
           channel: 'WEB',
+          ...(hasTransactionPin ? { transactionPin: pin } : {}),
         },
       });
       setConfirming(false);
       setResult(data.result);
       setIdempotencyKey(crypto.randomUUID());
+      setPin('');
       router.refresh();
       if (data.result.status === 'SUCCESS') toast({ title: 'Electricity purchased', tone: 'success' });
     } catch (err) {
@@ -247,6 +256,20 @@ export function BuyElectricityForm({
             <ConfirmLine label="Meter" value={`${meter} (${meterType.toLowerCase()})`} />
             <ConfirmLine label="Amount" value={formatNairaClient(amountKobo)} />
             <BalanceAfter balance={balance} amount={amountKobo} />
+            {hasTransactionPin ? (
+              <Field label="Transaction PIN" htmlFor="electricity-pin" className="mt-3">
+                <Input
+                  id="electricity-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  autoComplete="off"
+                  placeholder="4-digit PIN"
+                  value={pin}
+                  onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))}
+                />
+              </Field>
+            ) : null}
             {error ? <p className="mt-3 text-[12px] font-medium text-rose-600">{error}</p> : null}
           </div>
         ) : null}

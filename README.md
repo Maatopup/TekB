@@ -87,6 +87,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 ### Platform engineering
 - **Multi-tenancy** by domain, subdomain, `/t/<slug>`, `?tenant=<slug>` or remembered cookie; every table carries `tenantId`.
 - **Provider failover** with priority order, per-attempt records, health states (`HEALTHY` → `DEGRADED` at 2 failures → `DOWN` at 5), and no provider removal during an incident. Definitive API failures — including HTTP 200 responses carrying `status: failed`, error wording, or `success: false` — immediately move to the next provider.
+- **Data-plan IDs for every provider**: each data plan stores a provider plan ID per provider, and the plan editor also shows/edits each provider's network IDs. Backup providers therefore receive their own plan ID and network ID during automatic failover instead of the primary provider's values. The plan table shows `x/y IDs` coverage.
 - **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload. Customers see a clean status; provider-by-provider routing stays in the admin console.
 - **Staff alerts**: selling a PIN from uploaded inventory and every automatic provider retry create in-app notifications for active admins/staff, including customer, amount, reference, failure reason and remaining stock.
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
@@ -96,6 +97,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Email template**: responsive, brand-coloured HTML with status badge, transaction details and CTA; preview and test-send from **Admin → Notifications**.
 - **Security**: httpOnly rolling sessions (30 days), CSRF cookie + same-origin checks, rate limits, AES-256-GCM encrypted provider/KYC secrets, bcrypt passwords, signed verification tokens, security headers/CSP, audit logging, tenant scoping on every query.
 - **Stable sessions**: silent rolling refresh every 6–12 h of activity; users are not logged out on navigation, deploys or long-running use.
+- **Idle transaction PIN lock**: after an hour without interaction, the customer or admin console locks and asks for the 4-digit transaction PIN. The unlock is verified server-side, shared across tabs, and the PIN can be created from Profile & security.
 
 ---
 
@@ -160,7 +162,10 @@ Per-tenant PayVessel keys are managed through the provider record (adapter `payv
 ## 5. WhatsApp bot
 
 - Configure **Admin → WhatsApp bot** with the Cloud API phone-number ID, business account ID, access token, app secret and verify token.
-- Callback URL: `https://<your-domain>/api/webhooks/whatsapp`; use the same verify token in Meta.
+- Callback URL: `https://<your-domain>/api/webhooks/whatsapp`; use the same verify token in Meta. The page shows the exact URL and token to paste, and warns if the deployment still points at localhost (Meta cannot reach that).
+- In Meta → WhatsApp → Configuration, subscribe the app to the **messages** field; without that subscription Meta accepts the webhook but never delivers customer chats.
+- Saving with the bot switched on now refuses to activate until the Phone number ID, access token and app secret are present. **Test Meta connection** checks the saved credentials against Graph and reports the exact Meta error.
+- If the bot is active but credentials are missing, notification delivery reports a failure instead of silently pretending to send a WhatsApp message.
 - The bot identifies customers by their WhatsApp number, shows a menu (data, airtime, balance, history, support, funding, referrals) and executes purchases through the same purchase service and wallet.
 - Add the bot's WhatsApp number, support phone, email and hours on the same page; they are included in every menu and support reply, and in the admin dashboard's WhatsApp card.
 - The **transaction console** on that page drives the real bot for the admin's own number or a demo/customer number, so a live purchase can be completed from the site without WhatsApp.

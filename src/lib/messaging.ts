@@ -41,12 +41,21 @@ export async function sendWhatsappText(
 ): Promise<{ ok: boolean; simulated: boolean; messageId?: string; error?: string }> {
   const config = await getWhatsappProvider(tenantId);
   const creds = config?.credentials;
-  const enabled =
-    config?.provider.status === 'ACTIVE' &&
-    !!creds?.accessToken &&
-    !!creds?.phoneNumberId;
 
-  if (!enabled) return { ok: true, simulated: true, messageId: `sim-${crypto.randomUUID()}` };
+  // No provider (or a deliberately disabled one) is demo mode. An ACTIVE bot
+  // with missing credentials is a configuration error and must not pretend the
+  // message was delivered.
+  if (!config || config.provider.status !== 'ACTIVE') {
+    return { ok: true, simulated: true, messageId: `sim-${crypto.randomUUID()}` };
+  }
+  if (!creds?.accessToken?.trim() || !creds?.phoneNumberId?.trim()) {
+    return {
+      ok: false,
+      simulated: false,
+      error:
+        'WhatsApp Cloud API is not connected: add the Phone number ID and access token in Admin → WhatsApp bot.',
+    };
+  }
 
   const url = `${env.whatsapp.graphUrl}/${env.whatsapp.apiVersion}/${creds.phoneNumberId}/messages`;
   try {

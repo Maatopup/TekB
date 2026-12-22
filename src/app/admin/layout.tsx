@@ -25,6 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         avatarUrl: auth.user.avatarUrl,
       }}
       permissions={permissions}
+      hasPin={Boolean(auth.user.transactionPinHash)}
       tenant={{
         name: auth.tenant.name,
         slug: auth.tenant.slug,

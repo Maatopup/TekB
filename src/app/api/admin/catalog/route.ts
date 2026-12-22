@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
-import { billers, plans } from '@/db/schema';
+import { billers, plans, providers } from '@/db/schema';
 import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, withApi } from '@/lib/api';
 import { planPatchSchema, planSchema } from '@/lib/validation';
@@ -33,11 +33,44 @@ const updateSchema = z.discriminatedUnion('resource', [
 
 export const GET = withApi(async () => {
   const auth = await requirePermission('catalog');
-  const [planRows, billerRows] = await Promise.all([
+  const [planRows, billerRows, providerRows] = await Promise.all([
     db.select().from(plans).where(eq(plans.tenantId, auth.tenant.id)).orderBy(asc(plans.service), asc(plans.network), asc(plans.sortOrder)),
     db.select().from(billers).where(eq(billers.tenantId, auth.tenant.id)).orderBy(asc(billers.service), asc(billers.sortOrder)),
+    db
+      .select({
+        id: providers.id,
+        name: providers.name,
+        slug: providers.slug,
+        adapterKey: providers.adapterKey,
+        status: providers.status,
+        configJson: providers.configJson,
+      })
+      .from(providers)
+      .where(and(eq(providers.tenantId, auth.tenant.id), eq(providers.kind, 'VTU')))
+      .orderBy(asc(providers.name)),
   ]);
-  return ok({ plans: planRows, billers: billerRows, networks: NETWORKS, services: SERVICES });
+  return ok({
+    plans: planRows,
+    billers: billerRows,
+    providers: providerRows.map(({ configJson, ...provider }) => {
+      const config = (configJson ?? {}) as Record<string, unknown>;
+      const networkCodeMap = (config.networkCodes ?? {}) as Record<string, string>;
+      return {
+        ...provider,
+        requiresNetworkCodes: Boolean(config.requireNetworkCodes),
+        networkCodes: Object.entries(networkCodeMap)
+          .filter(([, value]) => Boolean(value))
+          .map(([network]) => network.toUpperCase()),
+        networkCodeValues: Object.fromEntries(
+          Object.entries(networkCodeMap)
+            .filter(([, value]) => Boolean(value))
+            .map(([network, value]) => [network.toUpperCase(), String(value)]),
+        ),
+      };
+    }),
+    networks: NETWORKS,
+    services: SERVICES,
+  });
 });
 
 export const POST = withApi(async (request) => {

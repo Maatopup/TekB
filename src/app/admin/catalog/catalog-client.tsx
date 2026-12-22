@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Archive, Layers, Pencil, Plus, Search, Tv, Wifi, Zap } from 'lucide-react';
 import { api, ApiClientError, formatNairaClient } from '@/lib/client';
@@ -24,6 +25,17 @@ interface Plan {
   metadataJson: Record<string, unknown> | null;
 }
 
+interface ProviderOption {
+  id: string;
+  name: string;
+  slug: string;
+  adapterKey: string;
+  status: string;
+  requiresNetworkCodes: boolean;
+  networkCodes: string[];
+  networkCodeValues: Record<string, string>;
+}
+
 interface Biller {
   id: string;
   service: string;
@@ -36,11 +48,12 @@ interface Biller {
   providerCodesJson: Record<string, string> | null;
 }
 
-export function CatalogClient() {
+export function CatalogClient({ canEditProviders = false }: { canEditProviders?: boolean }) {
   const { toast } = useToast();
   const [tab, setTab] = useState<'plans' | 'billers'>('plans');
   const [plans, setPlans] = useState<Plan[]>([]);
   const [billers, setBillers] = useState<Biller[]>([]);
+  const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState('');
@@ -58,18 +71,29 @@ export function CatalogClient() {
     price: '',
     costPrice: '',
     providerCode: '',
+    providerCodes: {} as Record<string, string>,
     dataType: 'SME',
     shortName: '',
     meterTypes: 'PREPAID,POSTPAID',
   });
-  const [billerForm, setBillerForm] = useState({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+  const [networkCodeEdits, setNetworkCodeEdits] = useState<Record<string, Record<string, string>>>({});
+  const [billerForm, setBillerForm] = useState({
+    service: 'ELECTRICITY',
+    code: '',
+    name: '',
+    shortName: '',
+    meterTypes: 'PREPAID,POSTPAID',
+    providerCode: '',
+    providerCodes: {} as Record<string, string>,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<{ plans: Plan[]; billers: Biller[] }>('/api/admin/catalog');
+      const data = await api<{ plans: Plan[]; billers: Biller[]; providers: ProviderOption[] }>('/api/admin/catalog');
       setPlans(data.plans);
       setBillers(data.billers);
+      setProviders(data.providers ?? []);
     } catch (err) {
       toast({ title: 'Could not load catalog', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
     } finally {
@@ -105,9 +129,23 @@ export function CatalogClient() {
     [billers, query, serviceFilter],
   );
 
+  const planProviders = useMemo(() => {
+    const real = providers.filter((provider) => provider.adapterKey !== 'mock');
+    return real.length > 0 ? real : providers;
+  }, [providers]);
+
+  function providerCodeCount(plan: Plan) {
+    return planProviders.filter((provider) =>
+      Boolean(plan.providerCodesJson?.[provider.id] ?? plan.providerCodesJson?.[provider.slug]),
+    ).length;
+  }
+
   function openPlan(plan: Plan | 'new') {
     setError(null);
     setPlanModal(plan);
+    setNetworkCodeEdits(
+      Object.fromEntries(providers.map((provider) => [provider.id, { ...provider.networkCodeValues }])),
+    );
     if (plan === 'new') {
       setPlanForm({
         service: 'DATA',
@@ -119,11 +157,13 @@ export function CatalogClient() {
         price: '',
         costPrice: '',
         providerCode: '',
+        providerCodes: {},
         dataType: 'SME',
         shortName: '',
         meterTypes: 'PREPAID,POSTPAID',
       });
     } else {
+      const codes = plan.providerCodesJson ?? {};
       setPlanForm({
         service: plan.service,
         network: plan.network,
@@ -133,7 +173,8 @@ export function CatalogClient() {
         validity: plan.validity ?? '',
         price: (plan.price / 100).toFixed(2),
         costPrice: ((plan.costPrice ?? 0) / 100).toFixed(2),
-        providerCode: plan.providerCodesJson && Object.values(plan.providerCodesJson)[0] ? Object.values(plan.providerCodesJson)[0] : '',
+        providerCode: codes.primary ?? '',
+        providerCodes: codes,
         dataType: typeof plan.metadataJson?.category === 'string' ? plan.metadataJson.category : 'SME',
         shortName: '',
         meterTypes: 'PREPAID,POSTPAID',
@@ -186,6 +227,14 @@ export function CatalogClient() {
         return;
       }
 
+      const providerCodes = Object.fromEntries(
+        Object.entries(planForm.providerCodes)
+          .map(([key, value]) => [key, value.trim()])
+          .filter(([, value]) => Boolean(value)),
+      );
+      const primary = planForm.providerCode.trim();
+      if (primary) providerCodes.primary = primary;
+      else delete providerCodes.primary;
       const payload = {
         service: planForm.service,
         network: planForm.network,
@@ -195,13 +244,37 @@ export function CatalogClient() {
         validity: planForm.validity || undefined,
         price: Math.round(Number(planForm.price || 0) * 100),
         costPrice: Math.round(Number(planForm.costPrice || 0) * 100),
-        providerCodes: planForm.providerCode ? { primary: planForm.providerCode } : {},
+        providerCodes,
         ...(planForm.service === 'DATA' ? { category: planForm.dataType } : {}),
       };
       if (planModal === 'new') {
         await api('/api/admin/catalog', { method: 'POST', json: { resource: 'plan', data: payload } });
       } else {
         await api('/api/admin/catalog', { method: 'PATCH', json: { resource: 'plan', id: planModal.id, data: payload } });
+      }
+      if (canEditProviders) {
+        for (const provider of planProviders) {
+          if (!provider.requiresNetworkCodes) continue;
+          const next = Object.fromEntries(
+            Object.entries(networkCodeEdits[provider.id] ?? {})
+              .map(([network, value]) => [network.toUpperCase(), value.trim()])
+              .filter(([, value]) => Boolean(value)),
+          );
+          const current = provider.networkCodeValues ?? {};
+          if (JSON.stringify(next) === JSON.stringify(current)) continue;
+          try {
+            await api(`/api/admin/providers/${provider.id}`, {
+              method: 'PATCH',
+              json: { config: { networkCodes: next } },
+            });
+          } catch (err) {
+            throw new Error(
+              `Plan saved, but ${provider.name} network IDs were not updated: ${
+                err instanceof ApiClientError ? err.message : 'request failed'
+              }`,
+            );
+          }
+        }
       }
       toast({ title: 'Plan saved', tone: 'success' });
       setPlanModal(null);
@@ -229,15 +302,25 @@ export function CatalogClient() {
     setError(null);
     setBillerModal(biller);
     if (biller === 'new') {
-      setBillerForm({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+      setBillerForm({
+        service: 'ELECTRICITY',
+        code: '',
+        name: '',
+        shortName: '',
+        meterTypes: 'PREPAID,POSTPAID',
+        providerCode: '',
+        providerCodes: {},
+      });
     } else {
+      const codes = biller.providerCodesJson ?? {};
       setBillerForm({
         service: biller.service,
         code: biller.code,
         name: biller.name,
         shortName: biller.shortName ?? '',
         meterTypes: (biller.meterTypesJson ?? []).join(','),
-        providerCode: biller.providerCodesJson && Object.values(biller.providerCodesJson)[0] ? Object.values(biller.providerCodesJson)[0] : '',
+        providerCode: codes.primary ?? '',
+        providerCodes: codes,
       });
     }
   }
@@ -247,13 +330,21 @@ export function CatalogClient() {
     setBusy(true);
     setError(null);
     try {
+      const providerCodes = Object.fromEntries(
+        Object.entries(billerForm.providerCodes)
+          .map(([key, value]) => [key, value.trim()])
+          .filter(([, value]) => Boolean(value)),
+      );
+      const primary = billerForm.providerCode.trim();
+      if (primary) providerCodes.primary = primary;
+      else delete providerCodes.primary;
       const payload = {
         service: billerForm.service,
         code: billerForm.code,
         name: billerForm.name,
         shortName: billerForm.shortName || undefined,
         meterTypes: billerForm.meterTypes.split(',').map((v) => v.trim().toUpperCase()).filter(Boolean),
-        providerCodes: billerForm.providerCode ? { primary: billerForm.providerCode } : {},
+        providerCodes,
       };
       if (billerModal === 'new') {
         await api('/api/admin/catalog', { method: 'POST', json: { resource: 'biller', data: payload } });
@@ -317,6 +408,19 @@ export function CatalogClient() {
                         {typeof plan.metadataJson?.category === 'string' ? (
                           <span className="ml-1.5 rounded-full bg-brand-50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-brand-700">
                             {plan.metadataJson.category}
+                          </span>
+                        ) : null}
+                        {plan.service === 'DATA' && planProviders.length > 0 ? (
+                          <span
+                            className={cn(
+                              'ml-1.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold',
+                              providerCodeCount(plan) >= planProviders.length
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-700',
+                            )}
+                            title="Providers with their own plan ID for automatic failover"
+                          >
+                            {providerCodeCount(plan)}/{planProviders.length} IDs
                           </span>
                         ) : null}
                       </p>
@@ -462,9 +566,89 @@ export function CatalogClient() {
               <Field label="Validity" htmlFor="pl-validity"><Input id="pl-validity" value={planForm.validity} onChange={(e) => setPlanForm({ ...planForm, validity: e.target.value })} placeholder="30 days" /></Field>
               <Field label="Selling price (₦)" htmlFor="pl-price"><Input id="pl-price" inputMode="decimal" value={planForm.price} onChange={(e) => setPlanForm({ ...planForm, price: e.target.value })} /></Field>
               <Field label="Provider cost (₦)" htmlFor="pl-cost"><Input id="pl-cost" inputMode="decimal" value={planForm.costPrice} onChange={(e) => setPlanForm({ ...planForm, costPrice: e.target.value })} /></Field>
-              <Field label="Provider plan ID" htmlFor="pl-pcode" hint="Optional — used when calling the provider" className="sm:col-span-2">
-                <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} />
+              <Field label="Default provider plan ID" htmlFor="pl-pcode" hint="Fallback used only when the provider-specific ID below is blank" className="sm:col-span-2">
+                <Input id="pl-pcode" value={planForm.providerCode} onChange={(e) => setPlanForm({ ...planForm, providerCode: e.target.value })} placeholder="Provider dashboard plan ID" />
               </Field>
+
+              <div className="mt-1 rounded-xl border border-ink-200 bg-ink-50/60 p-3 sm:col-span-2">
+                <p className="text-[11.5px] font-bold text-ink-900">Provider plan IDs for automatic switch</p>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-600">
+                  Automatic failover tries each provider in priority order. Every provider needs its own plan ID
+                  {planForm.service === 'DATA' ? ' and network ID' : ''}; reusing another provider&apos;s ID makes the backup fail too.
+                </p>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  {planProviders.map((provider) => {
+                    const network = planForm.network.toUpperCase();
+                    const editedNetworkId = networkCodeEdits[provider.id]?.[network] ?? '';
+                    const missingNetwork =
+                      planForm.service === 'DATA' &&
+                      provider.requiresNetworkCodes &&
+                      !editedNetworkId.trim();
+                    return (
+                      <div key={provider.id} className="rounded-lg border border-ink-200 bg-white p-2.5">
+                        <Field
+                          label={provider.name}
+                          htmlFor={`pl-provider-${provider.id}`}
+                          hint={provider.status === 'ACTIVE' ? provider.adapterKey : `${provider.adapterKey} · ${provider.status.toLowerCase()}`}
+                        >
+                          <Input
+                            id={`pl-provider-${provider.id}`}
+                            value={planForm.providerCodes[provider.id] ?? ''}
+                            onChange={(e) =>
+                              setPlanForm({
+                                ...planForm,
+                                providerCodes: { ...planForm.providerCodes, [provider.id]: e.target.value },
+                              })
+                            }
+                            placeholder="Provider plan ID"
+                          />
+                        </Field>
+                        {planForm.service === 'DATA' && provider.requiresNetworkCodes ? (
+                          <div className={cn('mt-2 rounded-lg p-2', missingNetwork ? 'bg-amber-50' : 'bg-ink-50')}>
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[9.5px] font-bold uppercase tracking-wider text-ink-500">Network IDs</p>
+                              <span className={cn('text-[9px] font-bold', missingNetwork ? 'text-amber-700' : 'text-emerald-700')}>
+                                {missingNetwork ? `${network} missing` : `${network} saved`}
+                              </span>
+                            </div>
+                            {canEditProviders ? (
+                              <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                                {NETWORKS.map((item) => (
+                                  <label key={item} className="flex items-center gap-1.5 rounded-md bg-white px-1.5 py-1 ring-1 ring-ink-200">
+                                    <span className="w-11 shrink-0 text-[8.5px] font-bold text-ink-500">{item}</span>
+                                    <input
+                                      inputMode="numeric"
+                                      value={networkCodeEdits[provider.id]?.[item] ?? ''}
+                                      onChange={(e) =>
+                                        setNetworkCodeEdits((current) => ({
+                                          ...current,
+                                          [provider.id]: {
+                                            ...(current[provider.id] ?? {}),
+                                            [item]: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                      placeholder="ID"
+                                      className="h-5 w-full min-w-0 bg-transparent text-[10px] font-semibold text-ink-900 outline-none"
+                                    />
+                                  </label>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-1 text-[10px] leading-snug text-amber-700">
+                                <Link href="/admin/providers" target="_blank" className="underline">Add the {network} ID in Providers &amp; routing</Link>
+                              </p>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                  {planProviders.length === 0 ? (
+                    <p className="text-[10.5px] text-ink-500">Connect a VTU provider first.</p>
+                  ) : null}
+                </div>
+              </div>
             </>
           )}
         </div>
@@ -488,7 +672,41 @@ export function CatalogClient() {
           <Field label="Name" htmlFor="b-name"><Input id="b-name" value={billerForm.name} onChange={(e) => setBillerForm({ ...billerForm, name: e.target.value })} /></Field>
           <Field label="Short name" htmlFor="b-short"><Input id="b-short" value={billerForm.shortName} onChange={(e) => setBillerForm({ ...billerForm, shortName: e.target.value })} /></Field>
           <Field label="Meter types" htmlFor="b-meter" hint="Comma separated"><Input id="b-meter" value={billerForm.meterTypes} onChange={(e) => setBillerForm({ ...billerForm, meterTypes: e.target.value })} /></Field>
-          <Field label="Provider biller ID" htmlFor="b-pcode"><Input id="b-pcode" value={billerForm.providerCode} onChange={(e) => setBillerForm({ ...billerForm, providerCode: e.target.value })} /></Field>
+          <Field label="Default provider biller ID" htmlFor="b-pcode" hint="Fallback used when a provider-specific ID below is blank"><Input id="b-pcode" value={billerForm.providerCode} onChange={(e) => setBillerForm({ ...billerForm, providerCode: e.target.value })} placeholder="e.g. 3" /></Field>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <p className="text-[11.5px] font-bold text-ink-900">Provider unit IDs</p>
+          <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-600">
+            Each provider has its own ID for this {billerForm.service === 'ELECTRICITY' ? 'disco' : 'biller'} (sometimes shown as
+            &quot;unit provider ID&quot;). Copy it from that provider&apos;s dashboard. This is what stops the
+            &quot;Unit Provider Id Required&quot; error.
+          </p>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {providers.map((provider) => (
+              <Field
+                key={provider.id}
+                label={provider.name}
+                htmlFor={`b-provider-${provider.id}`}
+                hint={`${provider.adapterKey} · ${provider.status.toLowerCase()}`}
+              >
+                <Input
+                  id={`b-provider-${provider.id}`}
+                  value={billerForm.providerCodes[provider.id] ?? ''}
+                  onChange={(e) =>
+                    setBillerForm({
+                      ...billerForm,
+                      providerCodes: { ...billerForm.providerCodes, [provider.id]: e.target.value },
+                    })
+                  }
+                  placeholder="Provider dashboard ID"
+                />
+              </Field>
+            ))}
+            {providers.length === 0 ? (
+              <p className="text-[10.5px] text-ink-500 sm:col-span-2">No VTU providers yet. Add one under Providers &amp; routing.</p>
+            ) : null}
+          </div>
         </div>
         {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
       </Modal>

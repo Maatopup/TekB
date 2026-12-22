@@ -33,6 +33,7 @@ import { Logo, LogoMark } from '@/components/logo';
 import { Avatar } from '@/components/ui';
 import { NotificationBell } from './notification-bell';
 import { SessionKeeper } from './session-keeper';
+import { IdleLock } from '@/components/idle-lock';
 import { cn } from '@/lib/cn';
 import { api, formatNairaClient } from '@/lib/client';
 
@@ -110,6 +111,7 @@ export interface DashboardShellProps {
   balanceKobo: number;
   unread: number;
   reservedAccountNumber?: string | null;
+  hasPin?: boolean;
 }
 
 export function DashboardShell({
@@ -120,6 +122,7 @@ export function DashboardShell({
   balanceKobo,
   unread,
   reservedAccountNumber,
+  hasPin = true,
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -173,6 +176,7 @@ export function DashboardShell({
   return (
     <div className="min-h-screen bg-[var(--canvas)]">
       <SessionKeeper />
+      <IdleLock userName={`${user.firstName} ${user.lastName}`.trim()} hasPin={hasPin} />
 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col border-r border-ink-200 bg-white lg:flex">

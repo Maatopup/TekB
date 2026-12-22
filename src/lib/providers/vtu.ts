@@ -131,6 +131,18 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       Object.assign(body, canonical);
     }
 
+    // TekB Hub and several Nigerian VTU APIs call the disco ID `provider` (or
+    // `provider_id`) rather than `biller`. Send the aliases too so a saved unit
+    // provider ID is not rejected with "Unit Provider Id Required" just because
+    // the field name differed.
+    if (this.key === 'tekbhub') {
+      body.provider ??= canonical.biller;
+      body.provider_id ??= canonical.biller;
+      body.disco ??= canonical.biller;
+      body.meter_number ??= canonical.meterNumber;
+      body.meter_type ??= canonical.meterType;
+    }
+
     const response = await postJson(url, body, headers, timeoutMs);
     if (response.error) {
       return { success: false, message: response.error, raw: { error: response.error } };
@@ -165,6 +177,9 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
           asString(getPath(payload, 'message')),
           asString(getPath(payload, 'msg')),
           asString(getPath(payload, 'data.message')),
+          asString(getPath(payload, 'error')),
+          asString(getPath(payload, 'data.error')),
+          asString(getPath(payload, 'detail')),
         ) ?? (success ? 'Customer verified' : 'Verification failed'),
       raw: response.payload,
     };

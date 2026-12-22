@@ -19,7 +19,16 @@ export function resolveBillerProviderCode(
   providerSlug: string,
   fallback: string,
 ): string {
-  return codes?.[providerId] ?? codes?.[providerSlug] ?? codes?.primary ?? fallback;
+  const value = codes?.[providerId] ?? codes?.[providerSlug] ?? codes?.primary ?? fallback;
+  return typeof value === 'string' ? value.trim() : fallback.trim();
+}
+
+/** Turns a provider-side configuration complaint into a fixable admin action. */
+function providerConfigurationMessage(message: string, billerName: string, providerName: string): string | null {
+  if (!/unit\s*provider\s*id|provider\s*id\s*(is\s*)?required|provider.*not\s*configured|invalid\s*provider/i.test(message)) {
+    return null;
+  }
+  return `The ${providerName} unit provider ID for ${billerName} is missing or rejected. Add or correct it in Admin → Plans & billers → Edit ${billerName} → Provider unit IDs, using the ID from the ${providerName} dashboard.`;
 }
 
 export interface CustomerVerification {
@@ -138,7 +147,12 @@ export async function verifyCustomer(input: {
           providerName: route.provider.name,
         };
       }
-      lastError = result.message ?? lastError;
+      const configurationMessage = providerConfigurationMessage(
+        result.message ?? '',
+        biller.name,
+        route.provider.name,
+      );
+      lastError = configurationMessage ?? result.message ?? lastError;
     } catch (error) {
       lastError = (error as Error).message;
     }

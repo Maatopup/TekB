@@ -37,6 +37,11 @@ Upload and extract the one you need into the application root described below.
   passwords and suspend/reactivate accounts. The same permissions are enforced
   by the admin layout and every admin API route. Admins/platform owners keep
   full access.
+- **Data plans now carry a plan ID for every provider.** In **Admin → Plans &
+  billers**, editing a data plan shows one plan-ID field per provider plus the
+  four network IDs. Fill these so the automatic failover can send the backup
+  provider its own plan ID and network ID instead of reusing the primary
+  provider's values. The plan list shows `x/y IDs` so gaps are visible.
 - **The Buy Data page is now included in the source ZIP.** A `.gitignore` rule
   for the runtime `data/` folder was also matching `src/app/dashboard/data/`;
   it is now anchored to the project root.
