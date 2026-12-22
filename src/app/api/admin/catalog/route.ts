@@ -43,6 +43,7 @@ export const GET = withApi(async () => {
         slug: providers.slug,
         adapterKey: providers.adapterKey,
         status: providers.status,
+        configJson: providers.configJson,
       })
       .from(providers)
       .where(and(eq(providers.tenantId, auth.tenant.id), eq(providers.kind, 'VTU')))
@@ -51,7 +52,22 @@ export const GET = withApi(async () => {
   return ok({
     plans: planRows,
     billers: billerRows,
-    providers: providerRows,
+    providers: providerRows.map(({ configJson, ...provider }) => {
+      const config = (configJson ?? {}) as Record<string, unknown>;
+      const networkCodeMap = (config.networkCodes ?? {}) as Record<string, string>;
+      return {
+        ...provider,
+        requiresNetworkCodes: Boolean(config.requireNetworkCodes),
+        networkCodes: Object.entries(networkCodeMap)
+          .filter(([, value]) => Boolean(value))
+          .map(([network]) => network.toUpperCase()),
+        networkCodeValues: Object.fromEntries(
+          Object.entries(networkCodeMap)
+            .filter(([, value]) => Boolean(value))
+            .map(([network, value]) => [network.toUpperCase(), String(value)]),
+        ),
+      };
+    }),
     networks: NETWORKS,
     services: SERVICES,
   });
