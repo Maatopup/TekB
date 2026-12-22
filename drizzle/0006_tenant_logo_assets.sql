@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS `tenant_assets` (`id` text PRIMARY KEY NOT NULL, `tenant_id` text NOT NULL, `kind` text NOT NULL, `mime_type` text NOT NULL, `data_base64` text NOT NULL, `size_bytes` integer DEFAULT 0 NOT NULL, `created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL, `updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL, FOREIGN KEY (`tenant_id`) REFERENCES `tenants`(`id`) ON UPDATE no action ON DELETE cascade);
+CREATE UNIQUE INDEX IF NOT EXISTS `tenant_assets_tenant_kind_uq` ON `tenant_assets` (`tenant_id`,`kind`);

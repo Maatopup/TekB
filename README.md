@@ -1,2 +1,282 @@
-# TekB
-Vtu website 
+# TekB — Nigerian VTU platform + multi-tenant SaaS
+
+TekB is a production-shaped VTU (Value Added Services) platform for **data, airtime, electricity, cable TV, recharge-card PINs and exam PINs**. A single deployment can host multiple independent brands (tenants), each with its own users, wallets, provider credentials, catalogue, commission rates, WhatsApp number and admin console.
+
+It ships as:
+
+- a modern, fully responsive **Next.js 15 web app** (landing page, customer dashboard, admin console),
+- a **multi-tenant SaaS core** with platform-level tenant management,
+- an **installable PWA** with offline shell and push notifications,
+- a **Capacitor Android project** ready for a Play Store `.aab`,
+- a **WhatsApp transaction bot** that shares the same accounts, wallets and providers,
+- an **automatic provider failover engine** with refunds, reconciliation and audit trails.
+
+---
+
+## 1. Quick start
+
+Requirements: **Node.js 22+**, npm, and a writable `data/` directory. No database server or native compilation is required — the app uses SQLite through Node's built-in `node:sqlite`.
+
+```bash
+npm install
+cp .env.example .env          # then set secrets (see §9)
+npm run setup                 # creates + migrates + seeds data/tekb.db
+npm run dev                   # http://localhost:3000
+```
+
+Other scripts:
+
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build on `0.0.0.0:3000` |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm test` | Unit tests (money, validation, crypto, signed verification tokens) |
+| `npm run db:generate` | Generate a new Drizzle migration after schema changes |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:seed` | Reset demo data (clears all tables) |
+
+### Demo accounts (seeded)
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Platform owner | `platform@tekb.ng` | `Admin@12345` |
+| Brand admin | `admin@tekb.ng` | `Admin@12345` |
+| Support staff | `support@tekb.ng` | `Admin@12345` |
+| Customer | `demo@tekb.ng` | `Demo@12345` |
+| Second brand admin | `admin@swiftlink.ng` | `Admin@12345` |
+
+The customer starts KYC-verified with a ₦75,324 wallet balance and a sandbox reserved account (`9012345678`).
+
+Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux), **`http://localhost:3000/?tenant=swiftlink`**, or **`http://localhost:3000/t/swiftlink`**. The choice is remembered in a cookie.
+
+---
+
+## 2. What is implemented
+
+### Customer experience
+- Branded landing page: services, live price board, storefront, support contacts, FAQ, WhatsApp bot preview.
+- Registration with referral codes, login, logout, forgot-password guidance, legal pages.
+- Dashboard with wallet, quick actions, live transaction status, referral earnings and account health.
+- **Data / airtime**: network and plan pickers, validation, confirm sheet, live provider result.
+- **Electricity / cable**: the meter or smartcard is verified first and the registered customer name/address is shown before payment. A short-lived signed verification token makes the purchase API refuse unverified payments.
+- **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, can carry the buyer's business name, and print as a branded recharge card on A4 or merge several cards for a 58mm mini printer; each PIN is sold exactly once and revealed on the receipt.
+- **Store**: curated deals that override normal plan pricing.
+- **Wallet**: reserved-account funding details, copyable account number, full ledger, transfers.
+- **Transactions**: filters, search, pagination and a printable receipt with token/PIN, provider status and refund notice.
+- **Referrals**: unique code/link, share buttons, statistics, commission rules and history.
+- **KYC**: BVN/NIN submission with encrypted storage and an audited review queue.
+- **Notifications**, support contacts and WhatsApp bot entry point.
+- **Profile & security**: details, notification preferences, password, transaction PIN, active devices and “sign out other devices”.
+- PWA install, offline page and push-ready service worker.
+
+### Admin console (`/admin`)
+- Business overview: volume, profit, float, success rate, provider health, low stock, KYC queue, latest orders.
+- Transactions with complete provider-attempt trace and refund state.
+- Customers: search, wallet credit/debit, KYC verification, role, suspend/activate, password reset.
+- KYC review with on-demand, audited ID reveal.
+- Funding/payment log + manual credits with a customer search.
+- **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic / sandbox, encrypted credentials, connection tests, health, and per-service priority/failover matrix. TekB Hub uses its documented Base64 `username:password` Authorization token; QuicklySIM uses standard HTTP Basic `email:password` (standard HTTP Basic is also selectable per provider).
+- Plans & billers: pricing, cost, margin, activation and archive.
+- PIN inventory: products, encrypted bulk upload, batches and low-stock alerts.
+- Storefront deals, referral rules, support contacts, notification log + broadcasts.
+- Brand settings: name, colours (live CSS variables), contact details, SEO, feature toggles, fees, limits, airtime and recharge PIN discounts, maintenance mode, API mode.
+- Platform-only tenant management: create isolated brands, clone catalogue, issue first admin credentials.
+- Audit log of privileged actions.
+
+### Platform engineering
+- **Multi-tenancy** by domain, subdomain, `/t/<slug>`, `?tenant=<slug>` or remembered cookie; every table carries `tenantId`.
+- **Provider failover** with priority order, per-attempt records, health states (`HEALTHY` → `DEGRADED` at 2 failures → `DOWN` at 5), and no provider removal during an incident. Definitive API failures — including HTTP 200 responses carrying `status: failed`, error wording, or `success: false` — immediately move to the next provider.
+- **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload. Customers see a clean status; provider-by-provider routing stays in the admin console.
+- **Staff alerts**: selling a PIN from uploaded inventory and every automatic provider retry create in-app notifications for active admins/staff, including customer, amount, reference, failure reason and remaining stock.
+- **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
+- **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
+- **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.
+- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Simulated when credentials are absent.
+- **Email template**: responsive, brand-coloured HTML with status badge, transaction details and CTA; preview and test-send from **Admin → Notifications**.
+- **Security**: httpOnly rolling sessions (30 days), CSRF cookie + same-origin checks, rate limits, AES-256-GCM encrypted provider/KYC secrets, bcrypt passwords, signed verification tokens, security headers/CSP, audit logging, tenant scoping on every query.
+- **Stable sessions**: silent rolling refresh every 6–12 h of activity; users are not logged out on navigation, deploys or long-running use.
+
+---
+
+## 3. Architecture
+
+```
+src/
+  app/
+    (public) page.tsx, login, register, forgot-password, legal, offline
+    dashboard/…          customer area (server components + client forms)
+    admin/…              admin console
+    api/…                REST handlers (auth, wallet, transactions, webhooks, admin)
+    manifest.ts, robots.ts, sitemap.ts
+  components/            UI system, dashboard/admin shells, purchase flows, feature forms
+  db/
+    schema.ts            31 Drizzle tables
+    index.ts             sqlite-proxy driver, in-process write mutex, withTransaction
+  lib/
+    providers/           adapter interface, generic HTTP adapter, mock sandbox, presets
+    services/            purchase, routing, wallet, pins, referrals, verification,
+                         payvessel, kyc, reconcile, whatsapp, stats
+    auth.ts, tenant.ts, crypto.ts, notifications.ts, validation.ts, …
+  middleware.ts          tenant resolution (subdomain / path / query / cookie)
+scripts/                 migrate.ts, seed.ts
+drizzle/                 SQL migrations
+tests/                   node:test unit tests
+android/                 Capacitor Android project
+public/                  icons, manifest assets, service worker
+```
+
+**Data layer.** SQLite via `node:sqlite` and Drizzle's `sqlite-proxy`. All money is integer **kobo**. Writes are serialised through a single connection with `BEGIN IMMEDIATE`; `withTransaction(tx => …)` must be used for multi-statement mutations.
+
+**Provider adapters.** `src/lib/providers/presets.ts` contains default base URLs, endpoint paths and field mappings for each documented provider. Credentials and mapping overrides are entered in **Admin → Providers** and encrypted before storage. Because the three provider docs are partly login-gated, a **generic JSON adapter** with editable endpoint paths/mappings and a **mock adapter** cover every flow end-to-end.
+
+**Sandbox behaviour** (mock adapter, driven by the recipient's last four digits):
+
+| Suffix | Behaviour |
+| --- | --- |
+| `0000` | definitive failure on every provider → automatic refund |
+| `0001` | primary fails, backup succeeds → failover demo |
+| `0002` | provider accepts, settles asynchronously → PROCESSING + reconciliation |
+| `0003` | every provider fails → automatic refund |
+| `0004` | response lost → UNKNOWN + reconciliation |
+| anything else | success |
+
+---
+
+## 4. Wallet funding (PayVessel reserved accounts)
+
+1. Customer completes KYC; admin approves (or auto-approval in sandbox).
+2. **Wallet → Generate my account** calls PayVessel `customerReservedAccount` with BVN/NIN and stores the static account.
+3. The customer transfers from any bank. PayVessel calls `POST /api/webhooks/payvessel`.
+4. The webhook verifies the optional HMAC-SHA512 signature, deduplicates by payment reference, credits the wallet in a transaction and notifies the customer.
+5. Ledger entries are immutable and balance snapshots (`balanceBefore`/`balanceAfter`) are stored per row.
+
+Per-tenant PayVessel keys are managed through the provider record (adapter `payvessel`). With no live keys, sandbox accounts are issued so the full flow is demoable.
+
+> Webhook URL: `https://<your-domain>/api/webhooks/payvessel` (set it in the PayVessel dashboard). Configure `PAYVESSEL_WEBHOOK_SECRET` to enforce signatures.
+
+---
+
+## 5. WhatsApp bot
+
+- Configure **Admin → WhatsApp bot** with the Cloud API phone-number ID, business account ID, access token, app secret and verify token.
+- Callback URL: `https://<your-domain>/api/webhooks/whatsapp`; use the same verify token in Meta.
+- The bot identifies customers by their WhatsApp number, shows a menu (data, airtime, balance, history, support, funding, referrals) and executes purchases through the same purchase service and wallet.
+- Add the bot's WhatsApp number, support phone, email and hours on the same page; they are included in every menu and support reply, and in the admin dashboard's WhatsApp card.
+- The **transaction console** on that page drives the real bot for the admin's own number or a demo/customer number, so a live purchase can be completed from the site without WhatsApp.
+- Unregistered numbers receive the registration URL for the resolved tenant.
+- A built-in **simulator** drives the real state machine without credentials, which is useful for QA and demos.
+
+---
+
+## 6. Tests, typecheck and build
+
+```bash
+npm run typecheck   # 0 errors expected
+npm test            # 17 tests
+npm run build       # production build
+```
+
+The included tests cover kobo arithmetic and formatting, Nigerian phone normalisation, request validation, AES-GCM/HMAC behaviour, identifier masking and signed verification-token round-trips.
+
+Runtime smoke paths used during development:
+
+```bash
+curl -s localhost:3000/api/health
+curl -s -c /tmp/c -H 'Content-Type: application/json' \
+  -d '{"email":"demo@tekb.ng","password":"Demo@12345"}' localhost:3000/api/auth/login
+curl -s -b /tmp/c localhost:3000/dashboard        # 200
+curl -s -b /tmp/c localhost:3000/api/wallet       # ledger-backed balance
+```
+
+---
+
+## 7. Android app (Play Store)
+
+The native shell loads the hosted web app, so mobile and web share **one account, wallet and transaction history**.
+
+```bash
+# one-time: Android Studio + SDK 35
+npm install
+npx cap sync android
+npx cap open android
+```
+
+1. Set the production URL the app should load:
+   ```bash
+   CAPACITOR_SERVER_URL=https://your-domain.com npx cap sync android
+   ```
+   `capacitor.config.ts` defaults to `https://tekb.ng`; for local device testing use `http://<LAN-IP>:3000` (cleartext is enabled automatically for `http://`).
+2. App identity lives in `android/app/build.gradle` (`applicationId ng.tekb.app`) and `android/app/src/main/res/values/strings.xml`.
+3. Branded launcher icons and splash screens are already replaced in `android/app/src/main/res/`.
+4. Create an upload key and copy the signing template:
+   ```bash
+   keytool -genkeypair -v -keystore android/tekb-upload.jks -alias tekb \
+     -keyalg RSA -keysize 2048 -validity 10000
+   cp android/keystore.properties.example android/keystore.properties
+   # edit storeFile/storePassword/keyAlias/keyPassword
+   ```
+5. Build the Play Store bundle:
+   ```bash
+   cd android && ./gradlew bundleRelease
+   # android/app/build/outputs/bundle/release/app-release.aab
+   ```
+6. Play Console → create app → upload the `.aab` → complete Data safety, privacy policy (`/legal/privacy`) and content rating → roll out.
+
+Increment `versionCode` / `versionName` in `android/app/build.gradle` for every release. Never commit `keystore.properties` or the `.jks` file.
+
+---
+
+## 8. Multi-tenant operations
+
+- Create tenants at **Admin → Tenants** as the platform owner. Each gets an isolated admin, wallet, sandbox provider, cloned catalogue and default commission rule. The first admin's email and one-time temporary password are shown once on creation — hand them over securely and ask the admin to change the password.
+- Until DNS is connected, the new brand's team signs in at `/t/<slug>` (for example `/t/smoketwo`) or with `?tenant=<slug>`. The choice is remembered in the `tekb-tenant` cookie, and sessions never cross brands: signing in on one tenant does not grant access to another.
+- Resolve a tenant by:
+  - custom domain (`brand.com`, CNAME to the deployment),
+  - subdomain (`brand.your-domain.com` with a wildcard DNS record),
+  - `/t/brand` or `?tenant=brand` (remembered in a cookie).
+- Branding (`primaryColor`, `accentColor`, name, tagline, logo, SEO) is applied through CSS variables at render time.
+- Platform admins can see all tenants; tenant admins only ever see their own data (every query is scoped by `tenantId`).
+
+---
+
+## 9. Environment variables
+
+See `.env.example`. Key values:
+
+| Variable | Notes |
+| --- | --- |
+| `DATABASE_URL` | `file:./data/tekb.db` |
+| `AUTH_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | 32-byte random strings; rotating `ENCRYPTION_KEY` requires re-encrypting stored secrets |
+| `APP_URL`, `ROOT_DOMAIN` | Public URL and root domain for tenant resolution/links |
+| `SESSION_DAYS` | Session lifetime (default 30) |
+| `BREVO_*`, `SMTP_*`, `TERMII_*`, `VAPID_*` | Email (Brevo preferred, SMTP fallback), SMS and push; simulated when blank |
+| `WHATSAPP_*` | Platform fallback for WhatsApp Cloud API |
+| `PAYVESSEL_*` | Platform fallback base URL and webhook secret |
+| `RECONCILE_REFUND_MINUTES` | Age before an unconfirmed order is auto-refunded |
+| `PREVIEW_MODE` | `true` in embedded/sandbox previews: login hands the session back in the URL (`?__preview=…`) so blocked third-party cookies cannot break sign-in. Set `false` on public production domains. |
+
+Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **per tenant** in the admin UI; those are encrypted with `ENCRYPTION_KEY`.
+
+---
+
+## 10. Deployment notes
+
+- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 22.13+, startup file `server.js`, and keep the application root outside `public_html`. For a cPanel account without Terminal, upload `deploy/tekb-cpanel-prebuilt.zip` and use the **Run NPM Install** / **Run JS Script** buttons; no build step is needed.
+- The app is a standard Next.js server app (`npm run build && npm start`). Use a persistent disk for SQLite, or point the data layer at a managed database before scaling horizontally.
+- Schedule `POST /api/cron/reconcile` every minute with `Authorization: Bearer $CRON_SECRET` (or use a platform cron) so pending orders settle/refund.
+- Put a TLS-terminating proxy in front; forward `Host` and `X-Forwarded-Host` unchanged so tenant resolution works.
+- Add wildcard DNS (`*.your-domain.com`) for subdomain tenants and CNAMEs for custom domains.
+- Back up `data/tekb.db` (WAL checkpoint) regularly; keep `ENCRYPTION_KEY` in a secret manager.
+- Set `COOKIE_SECURE=true` and `APP_URL` to the HTTPS origin in production.
+- Set `PREVIEW_MODE=false` in production; the embedded preview defaults it to `true` because iframe cookie partitioning blocks `SameSite=None` cookies.
+- Review the security checklist before going live: rotate demo passwords, remove `ALLOW_INSECURE_DEV_SECRETS`, configure Brevo/SMTP/SMS/push, add live provider credentials, set PayVessel webhook secret, enable rate limiting at the edge, and test refunds with sandbox suffixes.
+
+---
+
+## 11. Scope notes
+
+- The three requested VTU provider docs are partially login-gated; their adapters are fully configurable rather than hard-coded to guessed endpoints.
+- No live API keys were provided, so every external integration has a sandbox/simulated path and encrypted per-tenant configuration fields.
+- PIN sales from external APIs and manual encrypted inventory both use the same single-issue inventory ledger.
+- The Android project is generated and branded; producing a signed `.aab` requires the Android SDK/keystore on the release machine.

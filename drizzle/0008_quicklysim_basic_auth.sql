@@ -1,0 +1,1 @@
+UPDATE providers SET config_json = json_remove(json_set(COALESCE(config_json, '{}'), '$.authType', 'basic', '$.testEndpoint', '/api/user', '$.testMethod', 'POST'), '$.apiKeyHeader') WHERE adapter_key = 'quicklysim';

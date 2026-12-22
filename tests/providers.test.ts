@@ -1,0 +1,364 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildAuthHeaders, buildRequestBody, describeFetchFailure } from '../src/lib/providers/base';
+import {
+  PROVIDER_CREDENTIAL_FIELDS,
+  defaultProviderConfig,
+} from '../src/lib/providers/presets';
+import type { ProviderRequest } from '../src/lib/types';
+
+function maatopupRequest(service: ProviderRequest['transaction']['service']) {
+  return {
+    transaction: {
+      reference: 'DAT-ABC123-XYZ',
+      service,
+      recipient: '08031234567',
+      amount: 70_000,
+      network: 'MTN',
+      planCode: 'MTN-1GB',
+      providerProductCode: 'MTN_DT_1GB',
+      providerBillerCode: '2',
+      meterType: 'prepaid',
+    },
+  } as ProviderRequest;
+}
+
+test('Maatopup asks for a single API key', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.maatopup;
+  assert.equal(fields.length, 1);
+  assert.equal(fields[0].key, 'apiKey');
+});
+
+test('Maatopup sends the API key verbatim in the Authorization header', () => {
+  const config = defaultProviderConfig('maatopup');
+  const headers = buildAuthHeaders({ apiKey: 'mp_live_123' }, config as Record<string, unknown>);
+  assert.equal(headers.Authorization, 'mp_live_123');
+  assert.equal(headers.authorization, undefined);
+});
+
+test('TekB Hub asks for a username and password', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.tekbhub;
+  assert.deepEqual(fields.map((field) => field.key), ['username', 'password']);
+});
+
+test('TekB Hub sends Base64(username:password) verbatim in Authorization', () => {
+  const config = defaultProviderConfig('tekbhub');
+  assert.equal(config.authType, 'basic-token');
+  const headers = buildAuthHeaders(
+    { username: 'merchant@example.com', password: 's3cret-pass' },
+    config as Record<string, unknown>,
+  );
+  assert.equal(
+    headers.Authorization,
+    Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64'),
+  );
+});
+
+test('QuicklySIM authenticates with Basic Base64(email:password)', () => {
+  const fields = PROVIDER_CREDENTIAL_FIELDS.quicklysim;
+  assert.deepEqual(fields.map((field) => field.key), ['email', 'password']);
+  const config = defaultProviderConfig('quicklysim');
+  assert.equal(config.authType, 'basic');
+  const headers = buildAuthHeaders(
+    { email: 'merchant@example.com', password: 's3cret-pass' },
+    config as Record<string, unknown>,
+  );
+  assert.equal(
+    headers.Authorization,
+    `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
+  );
+});
+
+test('QuicklySIM connection test posts to /api/user with Basic auth', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('quicklysim');
+  assert.ok(adapter);
+
+  const captured: { url?: string; method?: string; headers?: Record<string, string> } = {};
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.url = String(input);
+    captured.method = init?.method;
+    captured.headers = (init?.headers ?? {}) as Record<string, string>;
+    return new Response(JSON.stringify({ status: 'success', data: { email: 'merchant@example.com' } }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const result = await adapter.testConnection(
+      {
+        id: 'prv_quicklysim',
+        name: 'QuicklySIM',
+        baseUrl: 'https://quicklysim.com',
+        configJson: defaultProviderConfig('quicklysim'),
+      } as never,
+      { email: 'merchant@example.com', password: 's3cret-pass' },
+    );
+    assert.equal(result.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(captured.url, 'https://quicklysim.com/api/user');
+  assert.equal(captured.method, 'POST');
+  assert.equal(
+    captured.headers?.Authorization,
+    `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
+  );
+});
+
+test('TekB Hub accepts a pre-generated legacy token without re-encoding it', () => {
+  const headers = buildAuthHeaders(
+    { token: 'cHJlLWVuY29kZWQ6dG9rZW4=' },
+    defaultProviderConfig('tekbhub') as Record<string, unknown>,
+  );
+  assert.equal(headers.Authorization, 'cHJlLWVuY29kZWQ6dG9rZW4=');
+});
+
+test('standard Basic authentication is available when a provider requires it', () => {
+  const headers = buildAuthHeaders(
+    { username: 'api-user', password: 'api-pass' },
+    { authType: 'basic' },
+  );
+  assert.equal(
+    headers.Authorization,
+    `Basic ${Buffer.from('api-user:api-pass', 'utf8').toString('base64')}`,
+  );
+});
+
+test('Maatopup data requests use the documented field names', () => {
+  const config = defaultProviderConfig('maatopup');
+  const body = buildRequestBody(maatopupRequest('DATA'), config as Record<string, unknown>);
+  assert.deepEqual(body, {
+    network: 'MTN',
+    phone: '08031234567',
+    data_plan: 'MTN_DT_1GB',
+    ref: 'DAT-ABC123-XYZ',
+  });
+});
+
+test('network codes can map names to provider IDs', () => {
+  const config = { ...defaultProviderConfig('maatopup'), networkCodes: { MTN: '1' } };
+  const body = buildRequestBody(maatopupRequest('DATA'), config as Record<string, unknown>);
+  assert.equal(body.network, '1');
+});
+
+test('cable requests use iucnumber and provider', () => {
+  const config = defaultProviderConfig('maatopup');
+  const request = maatopupRequest('CABLE');
+  request.transaction.recipient = '7032104567';
+  const body = buildRequestBody(request, config as Record<string, unknown>);
+  assert.equal(body.iucnumber, '7032104567');
+  assert.equal(body.provider, '2');
+  assert.equal(body.plan, 'MTN_DT_1GB');
+  assert.equal(body.ref, 'DAT-ABC123-XYZ');
+});
+
+test('network failures are explained instead of surfacing fetch failed', () => {
+  const error = Object.assign(new Error('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+  const message = describeFetchFailure(error, 'https://maatopup.com/api/transaction/status');
+  assert.match(message, /Could not reach maatopup\.com/);
+  assert.match(message, /ENOTFOUND/);
+  assert.match(message, /DNS/);
+  assert.doesNotMatch(message, /^fetch failed$/);
+});
+
+test('Maatopup verification uses provider-specific field names', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['ELECTRICITY', 'CABLE']);
+  const originalFetch = globalThis.fetch;
+  const captured: { value?: { url: string; body: unknown } } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    return new Response(
+      JSON.stringify({
+        status: 'success',
+        Status: 'successful',
+        msg: 'ADA OKAFOR',
+        name: 'ADA OKAFOR',
+        Customer_Name: 'ADA OKAFOR',
+      }),
+      {
+      status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+  }) as typeof fetch;
+  let result: Awaited<ReturnType<typeof adapter.verify>> | undefined;
+  try {
+    result = await adapter.verify({
+      provider: {
+        id: 'prv_maatopup',
+        baseUrl: 'https://maatopup.com',
+        configJson: defaultProviderConfig('maatopup'),
+      },
+      config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+      credentials: { apiKey: 'mp_live_123' },
+      service: 'ELECTRICITY',
+      billerCode: 'EKEDC',
+      providerBillerCode: '2',
+      recipient: '12345678901',
+      meterType: 'prepaid',
+    } as never);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.value?.url, 'https://maatopup.com/api/electricity/verify');
+  assert.equal(result?.success, true);
+  assert.equal(result?.customerName, 'ADA OKAFOR');
+  assert.deepEqual(captured.value?.body, {
+    provider: '2',
+    phone: '12345678901',
+    meternumber: '12345678901',
+    metertype: 'prepaid',
+  });
+});
+
+test('Maatopup refuses to send an unmapped network ID', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['DATA']);
+  const request = maatopupRequest('DATA');
+  const result = await adapter.purchase({
+    provider: {
+      id: 'prv_maatopup',
+      baseUrl: 'https://maatopup.com',
+      configJson: defaultProviderConfig('maatopup'),
+    },
+    config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+    credentials: { apiKey: 'mp_live_123' },
+    transaction: request.transaction,
+  } as never);
+  assert.equal(result.outcome, 'FAILED');
+  assert.equal(result.errorCode, 'network_mapping_missing');
+});
+
+test('PayVessel is registered as a payment provider and tests its own credentials', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('payvessel');
+  assert.ok(adapter);
+  assert.equal(adapter.supports('DATA'), false);
+
+  const provider = {
+    id: 'prv_payvessel',
+    name: 'PayVessel',
+    baseUrl: 'https://api.payvessel.com',
+    configJson: {},
+  };
+
+  const missing = await adapter.testConnection(provider as never, {});
+  assert.equal(missing.ok, false);
+  assert.match(missing.message, /API key and API secret/);
+
+  const captured: { value?: { url: string; headers: Record<string, string> } } = {};
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = {
+      url: String(input),
+      headers: (init?.headers ?? {}) as Record<string, string>,
+    };
+    return new Response(JSON.stringify({ status: true, message: 'Wallet retrieved', data: {} }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    const result = await adapter.testConnection(provider as never, {
+      apiKey: 'pv_public',
+      apiSecret: 'pv_secret',
+    });
+    assert.equal(result.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(
+    captured.value?.url,
+    'https://api.payvessel.com/pms/api/external/request/wallet/balance/',
+  );
+  assert.equal(captured.value?.headers['api-key'], 'pv_public');
+  assert.equal(captured.value?.headers['api-secret'], 'pv_secret');
+  assert.equal(captured.value?.headers.Authorization, undefined);
+});
+
+test('Maatopup cable verification posts the provider and IUC number', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('maatopup', 'Maatopup', ['CABLE']);
+  const originalFetch = globalThis.fetch;
+  const captured: { value?: { url: string; body: unknown } } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    return new Response(JSON.stringify({ status: 'success', name: 'MUSA IBRAHIM' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  let result: Awaited<ReturnType<typeof adapter.verify>> | undefined;
+  try {
+    result = await adapter.verify({
+      provider: {
+        id: 'prv_maatopup',
+        baseUrl: 'https://maatopup.com',
+        configJson: defaultProviderConfig('maatopup'),
+      },
+      config: defaultProviderConfig('maatopup') as Record<string, unknown>,
+      credentials: { apiKey: 'mp_live_123' },
+      service: 'CABLE',
+      billerCode: 'DSTV',
+      providerBillerCode: '2',
+      recipient: '7032104567',
+    } as never);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.value?.url, 'https://maatopup.com/api/cabletv/verify');
+  assert.deepEqual(captured.value?.body, { provider: '2', phone: '7032104567', iucnumber: '7032104567' });
+  assert.equal(result?.success, true);
+  assert.equal(result?.customerName, 'MUSA IBRAHIM');
+});
+
+test('biller provider codes resolve the catalog primary value', async () => {
+  const { resolveBillerProviderCode } = await import('../src/lib/services/verification');
+  assert.equal(resolveBillerProviderCode({ primary: '2' }, 'prv_maatopup', 'maatopup', 'DSTV'), '2');
+  assert.equal(resolveBillerProviderCode({ maatopup: '7', primary: '2' }, 'prv_x', 'maatopup', 'DSTV'), '7');
+  assert.equal(resolveBillerProviderCode(null, 'prv_maatopup', 'maatopup', 'DSTV'), 'DSTV');
+});
+
+
+test('a missing purchase endpoint fails definitively instead of hanging as processing', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('generic', 'Generic', ['DATA']);
+  const result = await adapter.purchase({
+    provider: { id: 'prv_generic', baseUrl: 'https://provider.example', configJson: {} },
+    config: { authType: 'none', endpoints: {} },
+    credentials: {},
+    transaction: maatopupRequest('DATA').transaction,
+  } as never);
+  assert.equal(result.outcome, 'FAILED');
+  assert.equal(result.definitive, true);
+  assert.equal(result.errorCode, 'endpoint_missing');
+});
+
+test('a homepage connection test never claims the API key was accepted', async () => {
+  const { getAdapter } = await import('../src/lib/providers/index');
+  const adapter = getAdapter('tekbhub');
+  assert.ok(adapter);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  try {
+    const result = await adapter.testConnection(
+      {
+        id: 'prv_tekbhub',
+        baseUrl: 'https://tekbhub.com',
+        configJson: defaultProviderConfig('tekbhub'),
+      } as never,
+      { username: 'merchant@example.com', password: 'secret' },
+    );
+    assert.equal(result.ok, true);
+    assert.match(result.message, /does not verify/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
