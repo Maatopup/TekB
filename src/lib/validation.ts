@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DATA_PLAN_TYPES, NETWORKS, SERVICES } from './constants';
+import { DATA_PLAN_TYPES, NETWORKS, NIGERIAN_STATES, SERVICES } from './constants';
 
 export const passwordSchema = z
   .string()
@@ -80,6 +80,7 @@ export const transactionSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(100).optional(),
   verificationToken: z.string().trim().max(1000).optional(),
   storefrontItemId: z.string().trim().max(80).optional(),
+  storefrontVariation: z.record(z.string(), z.string().trim().max(60)).optional(),
   pinProductId: z.string().trim().max(80).optional(),
 });
 
@@ -264,6 +265,11 @@ export const whatsappContactSchema = z.object({
   supportHours: z.string().trim().max(120).optional().or(z.literal('')),
 });
 
+export const storefrontVariationSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  options: z.array(z.string().trim().min(1).max(60)).min(1).max(20),
+});
+
 export const storefrontItemSchema = z.object({
   title: z.string().trim().min(2).max(120),
   slug: z
@@ -273,13 +279,37 @@ export const storefrontItemSchema = z.object({
     .regex(/^[a-z0-9-]{2,80}$/)
     .optional(),
   description: z.string().trim().max(400).optional().or(z.literal('')),
-  category: z.string().trim().max(40).optional(),
+  category: z.string().trim().min(1).max(40).optional(),
   price: z.coerce.number().int().min(0),
   compareAtPrice: z.coerce.number().int().min(0).optional(),
   badge: z.string().trim().max(30).optional().or(z.literal('')),
   imageUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
   planCode: z.string().trim().max(60).optional().or(z.literal('')),
+  requiresShipping: z.boolean().optional(),
+  variations: z.array(storefrontVariationSchema).max(10).optional(),
   isActive: z.boolean().optional(),
+});
+
+export const shippingAddressSchema = z.object({
+  name: z.string().trim().min(2, 'Enter the recipient name').max(80),
+  phone: phoneSchema,
+  street: z.string().trim().min(5, 'Enter the street address').max(300),
+  city: z.string().trim().min(2, 'Enter the city or town').max(80),
+  state: z.enum(NIGERIAN_STATES, { message: 'Select a state' }),
+});
+
+export const storeOrderSchema = z.object({
+  itemId: z.string().trim().min(1).max(80),
+  shipping: shippingAddressSchema,
+  variation: z.record(z.string(), z.string().trim().max(60)).optional(),
+  saveAddress: z.boolean().optional(),
+  transactionPin: z.string().max(8).optional(),
+  idempotencyKey: z.string().trim().min(8).max(100),
+});
+
+export const storefrontOrderStatusSchema = z.object({
+  id: z.string().trim().min(1),
+  status: z.enum(['PROCESSING', 'SHIPPED', 'COMPLETED']),
 });
 
 export const updateProfileSchema = z.object({
@@ -290,6 +320,11 @@ export const updateProfileSchema = z.object({
   notifySms: z.boolean().optional(),
   notifyPush: z.boolean().optional(),
   notifyWhatsapp: z.boolean().optional(),
+  shippingName: z.string().trim().max(80).optional().or(z.literal('')),
+  shippingPhone: phoneSchema.optional().or(z.literal('')),
+  shippingStreet: z.string().trim().max(300).optional().or(z.literal('')),
+  shippingCity: z.string().trim().max(80).optional().or(z.literal('')),
+  shippingState: z.enum(NIGERIAN_STATES).optional().or(z.literal('')),
 });
 
 export const changePasswordSchema = z.object({

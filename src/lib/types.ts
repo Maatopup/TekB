@@ -33,6 +33,8 @@ export interface PurchaseInput {
   channel?: 'WEB' | 'ANDROID' | 'WHATSAPP' | 'STORE' | 'API';
   idempotencyKey?: string;
   storefrontItemId?: string;
+  /** Selected storefront variation options, keyed by variation name. */
+  storefrontVariation?: Record<string, string>;
   /** Verified customer token from the verification step */
   verificationToken?: string;
 }

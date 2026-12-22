@@ -137,6 +137,11 @@ export const users = sqliteTable(
     notifySms: integer('notify_sms', { mode: 'boolean' }).notNull().default(false),
     notifyPush: integer('notify_push', { mode: 'boolean' }).notNull().default(true),
     notifyWhatsapp: integer('notify_whatsapp', { mode: 'boolean' }).notNull().default(false),
+    shippingName: text('shipping_name'),
+    shippingPhone: text('shipping_phone'),
+    shippingStreet: text('shipping_street'),
+    shippingCity: text('shipping_city'),
+    shippingState: text('shipping_state'),
     lastLoginAt: ts('last_login_at'),
     failedLoginCount: integer('failed_login_count').notNull().default(0),
     lockedUntil: ts('locked_until'),
@@ -638,6 +643,39 @@ export const pinItems = sqliteTable(
 /* Storefront                                                                  */
 /* -------------------------------------------------------------------------- */
 
+export interface StorefrontVariation {
+  name: string;
+  options: string[];
+}
+
+export interface StorefrontShippingAddress {
+  name: string;
+  phone: string;
+  street: string;
+  city: string;
+  state: string;
+}
+
+export const storefrontCategories = sqliteTable(
+  'storefront_categories',
+  {
+    id: id(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('storefront_categories_tenant_slug_uq').on(t.tenantId, t.slug),
+    index('storefront_categories_tenant_active_idx').on(t.tenantId, t.isActive),
+  ],
+);
+
 export const storefrontItems = sqliteTable(
   'storefront_items',
   {
@@ -654,6 +692,8 @@ export const storefrontItems = sqliteTable(
     imageUrl: text('image_url'),
     badge: text('badge'),
     planCode: text('plan_code'),
+    requiresShipping: integer('requires_shipping', { mode: 'boolean' }).notNull().default(false),
+    variationsJson: text('variations_json', { mode: 'json' }).$type<StorefrontVariation[] | null>(),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
@@ -680,10 +720,15 @@ export const storefrontOrders = sqliteTable(
     reference: text('reference').notNull(),
     amount: money('amount'),
     status: text('status').notNull().default('PENDING'),
+    shippingJson: text('shipping_json', { mode: 'json' }).$type<StorefrontShippingAddress | null>(),
+    variationJson: text('variation_json', { mode: 'json' }).$type<Record<string, string> | null>(),
+    idempotencyKey: text('idempotency_key'),
+    updatedAt: updatedAt(),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('storefront_orders_reference_uq').on(t.reference),
+    uniqueIndex('storefront_orders_tenant_idempotency_uq').on(t.tenantId, t.idempotencyKey),
     index('storefront_orders_tenant_created_idx').on(t.tenantId, t.createdAt),
   ],
 );

@@ -107,10 +107,27 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
       )
       .limit(1);
     if (!item) throw new ApiError(404, 'Storefront item unavailable', 'not_found');
+    if (item.requiresShipping) {
+      throw new ApiError(
+        422,
+        'This product needs a delivery address. Complete the order from the store page.',
+        'shipping_required',
+      );
+    }
     storefrontItem = item;
     planCode = item.planCode ?? planCode;
     amountKobo = item.price;
     meta.storefrontItemId = item.id;
+    if (input.storefrontVariation && Object.keys(input.storefrontVariation).length > 0) {
+      const groups = item.variationsJson ?? [];
+      for (const [name, value] of Object.entries(input.storefrontVariation)) {
+        const group = groups.find((candidate) => candidate.name === name);
+        if (!group || !group.options.includes(value)) {
+          throw new ApiError(422, `Choose a valid ${name.toLowerCase()} option`, 'invalid_variation');
+        }
+      }
+      meta.storefrontVariation = input.storefrontVariation;
+    }
   }
 
   switch (service) {

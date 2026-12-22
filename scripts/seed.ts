@@ -55,6 +55,7 @@ const TABLES = [
   'transaction_attempts',
   'transactions',
   'storefront_orders',
+  'storefront_categories',
   'storefront_items',
   'pin_items',
   'pin_batches',
@@ -819,6 +820,14 @@ async function main() {
         isPrimary: true,
         sortOrder: 1,
       },
+    ]);
+
+    /* -------------------------- Storefront categories --------------------- */
+    await tx.insert(schema.storefrontCategories).values([
+      { tenantId: 'tn_tekb', name: 'DATA', slug: 'data', sortOrder: 10 },
+      { tenantId: 'tn_tekb', name: 'CABLE', slug: 'cable', sortOrder: 20 },
+      { tenantId: 'tn_swift', name: 'DATA', slug: 'data', sortOrder: 10 },
+      { tenantId: 'tn_swift', name: 'CABLE', slug: 'cable', sortOrder: 20 },
     ]);
 
     /* ---------------------------- Storefront items ------------------------ */

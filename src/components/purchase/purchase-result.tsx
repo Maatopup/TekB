@@ -42,7 +42,7 @@ export function PurchaseResultModal({
   }, [result]);
 
   useEffect(() => {
-    if (!live || !['PENDING', 'PROCESSING'].includes(live.status)) return;
+    if (!live || live.service === 'STORE' || !['PENDING', 'PROCESSING'].includes(live.status)) return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -93,6 +93,7 @@ export function PurchaseResultModal({
 
   if (!live) return null;
   const success = live.status === 'SUCCESS';
+  const storeOrder = live.service === 'STORE';
   const processing = live.status === 'PROCESSING' || live.status === 'PENDING';
 
   return (
@@ -107,14 +108,22 @@ export function PurchaseResultModal({
           {success ? <CheckCircle2 className="h-7 w-7" /> : processing ? <Clock className="h-7 w-7" /> : <XCircle className="h-7 w-7" />}
         </span>
         <h2 className="mt-4 font-display text-[19px] font-extrabold text-ink-950">
-          {success ? 'Delivered successfully' : processing ? 'Processing your order' : 'Transaction failed'}
+          {success
+            ? 'Delivered successfully'
+            : storeOrder
+              ? 'Order placed'
+              : processing
+                ? 'Processing your order'
+                : 'Transaction failed'}
         </h2>
         <p className="mt-1 text-[12.5px] leading-relaxed text-ink-500">
-          {success
-            ? 'Your order was completed successfully.'
-            : processing
-              ? 'Your order has been accepted and will be confirmed shortly. We will notify you.'
-              : live.message}
+          {storeOrder
+            ? live.message
+            : success
+              ? 'Your order was completed successfully.'
+              : processing
+                ? 'Your order has been accepted and will be confirmed shortly. We will notify you.'
+                : live.message}
         </p>
         <p className="mt-3 font-display text-[28px] font-extrabold tracking-tight text-ink-900">
           {formatNairaClient(live.amountKobo)}
@@ -122,7 +131,7 @@ export function PurchaseResultModal({
         <p className="text-[11.5px] text-ink-400">{live.service.replace('_', ' ')} · Ref {live.reference}</p>
       </div>
 
-      {processing ? (
+      {processing && !storeOrder ? (
         <p className="mt-4 flex items-center justify-center gap-1.5 text-[10.5px] font-medium text-sky-700">
           <span className={cn('relative flex h-1.5 w-1.5', checking && 'animate-pulse')}>
             <span className="absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-70" />

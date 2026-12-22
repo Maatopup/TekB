@@ -7,7 +7,7 @@ export const metadata = { title: 'Storefront' };
 export default function AdminStorefrontPage() {
   return (
     <div>
-      <PageHeader title="Storefront deals" description="Curate limited-time offers that appear on the landing page and customer store." />
+      <PageHeader title="Storefront" description="Manage deals, product categories, variations and shipped orders for the customer store." />
       <StorefrontClient />
     </div>
   );

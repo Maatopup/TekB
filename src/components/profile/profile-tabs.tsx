@@ -10,14 +10,16 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MapPin,
   ShieldCheck,
   Smartphone,
   UserRound,
 } from 'lucide-react';
 import { api, ApiClientError, formatDateClient } from '@/lib/client';
 import { cn } from '@/lib/cn';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Select, Textarea } from '@/components/ui';
 import { useToast } from '@/components/toast';
+import { NIGERIAN_STATES } from '@/lib/constants';
 
 export interface SessionView {
   id: string;
@@ -38,6 +40,11 @@ export interface ProfileUser {
   notifySms: boolean;
   notifyPush: boolean;
   notifyWhatsapp: boolean;
+  shippingName: string | null;
+  shippingPhone: string | null;
+  shippingStreet: string | null;
+  shippingCity: string | null;
+  shippingState: string | null;
   hasPin: boolean;
   createdAt: string;
   kycStatus: string;
@@ -80,6 +87,13 @@ export function ProfileTabs({ user, sessions }: { user: ProfileUser; sessions: S
     notifyPush: user.notifyPush,
     notifyWhatsapp: user.notifyWhatsapp,
   });
+  const [shipping, setShipping] = useState({
+    name: user.shippingName ?? `${user.firstName} ${user.lastName}`.trim(),
+    phone: user.shippingPhone ?? user.phone,
+    street: user.shippingStreet ?? '',
+    city: user.shippingCity ?? '',
+    state: user.shippingState ?? '',
+  });
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -101,7 +115,17 @@ export function ProfileTabs({ user, sessions }: { user: ProfileUser; sessions: S
     try {
       await api('/api/auth/profile', {
         method: 'PATCH',
-        json: { firstName, lastName, phone: user.phone, ...prefs },
+        json: {
+          firstName,
+          lastName,
+          phone: user.phone,
+          ...prefs,
+          shippingName: shipping.name,
+          shippingPhone: shipping.phone,
+          shippingStreet: shipping.street,
+          shippingCity: shipping.city,
+          shippingState: shipping.state,
+        },
       });
       toast({ title: 'Profile updated', tone: 'success' });
       router.refresh();
@@ -216,6 +240,37 @@ export function ProfileTabs({ user, sessions }: { user: ProfileUser; sessions: S
               <Field label="Email address" htmlFor="email" hint="Contact support to change your email"><Input id="email" value={user.email} disabled /></Field>
               <Field label="Phone number" htmlFor="phone" hint="Used for the WhatsApp bot"><Input id="phone" value={user.phone} disabled /></Field>
             </div>
+
+            <div className="border-t border-ink-200 pt-4">
+              <div className="flex items-start gap-2">
+                <MapPin className="mt-0.5 h-4 w-4 text-brand-700" />
+                <div>
+                  <p className="font-display text-[14px] font-bold text-ink-900">Shipping address</p>
+                  <p className="text-[11.5px] text-ink-500">Used to prefill delivery details when you order a shipped product from the store.</p>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label="Recipient name" htmlFor="ship-name">
+                  <Input id="ship-name" value={shipping.name} onChange={(e) => setShipping({ ...shipping, name: e.target.value })} placeholder="Full name" />
+                </Field>
+                <Field label="Delivery phone" htmlFor="ship-phone">
+                  <Input id="ship-phone" type="tel" inputMode="tel" value={shipping.phone} onChange={(e) => setShipping({ ...shipping, phone: e.target.value })} placeholder="08031234567" />
+                </Field>
+                <Field label="Street address" htmlFor="ship-street" className="sm:col-span-2">
+                  <Textarea id="ship-street" rows={2} value={shipping.street} onChange={(e) => setShipping({ ...shipping, street: e.target.value })} placeholder="House number, street, area, landmark" />
+                </Field>
+                <Field label="City / town" htmlFor="ship-city">
+                  <Input id="ship-city" value={shipping.city} onChange={(e) => setShipping({ ...shipping, city: e.target.value })} placeholder="Kano" />
+                </Field>
+                <Field label="State" htmlFor="ship-state">
+                  <Select id="ship-state" value={shipping.state} onChange={(e) => setShipping({ ...shipping, state: e.target.value })}>
+                    <option value="">Select state</option>
+                    {NIGERIAN_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+                  </Select>
+                </Field>
+              </div>
+            </div>
+
             <div className="rounded-xl bg-ink-50 p-3 text-[11px] text-ink-500">
               Account created {formatDateClient(user.createdAt)} · KYC {user.kycStatus.toLowerCase()}
             </div>

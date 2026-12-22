@@ -108,6 +108,8 @@ export const GET = withApi(async (request) => {
       badge: item.badge,
       planCode: item.planCode,
       imageUrl: item.imageUrl,
+      requiresShipping: item.requiresShipping,
+      variations: item.variationsJson ?? [],
     })),
   });
 });

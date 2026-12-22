@@ -56,6 +56,7 @@ export const POST = withApi(async (request) => {
     idempotencyKey: body.idempotencyKey,
     verificationToken: body.verificationToken,
     storefrontItemId: body.storefrontItemId,
+    storefrontVariation: body.storefrontVariation,
     pinProductId: body.pinProductId,
   });
 
