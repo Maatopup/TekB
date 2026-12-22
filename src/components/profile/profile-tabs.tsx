@@ -240,7 +240,7 @@ export function ProfileTabs({ user, sessions }: { user: ProfileUser; sessions: S
               </form>
             </div>
 
-            <div className="border-t border-ink-100 pt-5">
+            <div id="transaction-pin" className="scroll-mt-24 border-t border-ink-100 pt-5">
               <div className="flex items-center gap-2">
                 <p className="font-display text-[16px] font-bold text-ink-900">Transaction PIN</p>
                 <span className={cn('badge', user.hasPin ? 'badge-success' : 'badge-warning')}>{user.hasPin ? 'Set' : 'Not set'}</span>

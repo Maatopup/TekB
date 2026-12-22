@@ -34,6 +34,7 @@ import { cn } from '@/lib/cn';
 import { Avatar } from '@/components/ui';
 import { api } from '@/lib/client';
 import { LogoMark } from '@/components/logo';
+import { IdleLock } from '@/components/idle-lock';
 import { STAFF_PERMISSIONS, type StaffPermission } from '@/lib/permissions';
 
 const NAV = [
@@ -101,9 +102,11 @@ export function AdminShell({
   user,
   tenant,
   permissions,
+  hasPin = true,
 }: {
   children: React.ReactNode;
   user: { firstName: string; lastName: string; email: string; role: string; avatarUrl?: string | null };
+  hasPin?: boolean;
   permissions: StaffPermission[];
   tenant: {
     name: string;
@@ -205,6 +208,7 @@ export function AdminShell({
 
   return (
     <div className="min-h-screen bg-ink-50">
+      <IdleLock userName={`${user.firstName} ${user.lastName}`.trim()} hasPin={hasPin} />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[248px] lg:block">{sidebar}</aside>
 
       {drawer ? (

@@ -203,6 +203,9 @@ export const PROVIDER_PRESETS = [
 
 export const NIGERIAN_TZ = 'Africa/Lagos';
 
+/** After this long away from the app the transaction PIN is required again. */
+export const IDLE_PIN_TIMEOUT_MS = 60 * 60 * 1000;
+
 export const DEFAULT_NOTIFICATION_PREFERENCES: Record<string, { email: boolean; sms: boolean; push: boolean; whatsapp: boolean }> = {
   [NOTIFICATION_EVENTS.WELCOME]: { email: true, sms: false, push: true, whatsapp: false },
   [NOTIFICATION_EVENTS.KYC_SUBMITTED]: { email: true, sms: false, push: true, whatsapp: false },

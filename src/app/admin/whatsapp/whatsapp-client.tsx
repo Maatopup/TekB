@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Clock, Copy, Loader2, MessageCircle, Phone, Save, Send, Smartphone, UsersRound, Wallet, Webhook } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Copy, Loader2, MessageCircle, Phone, Save, Send, ShieldCheck, Smartphone, UsersRound, Wallet, Webhook } from 'lucide-react';
 import { api, ApiClientError, copyToClipboard, formatNairaClient } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -21,6 +21,8 @@ interface Config {
     hasAppSecret: boolean;
     verifyToken: string;
     accessTokenLastFour: string | null;
+    canSend: boolean;
+    canReceive: boolean;
   } | null;
   webhookPath: string;
   publicUrl: string;
@@ -43,6 +45,8 @@ export function WhatsappClient() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string; detail?: string } | null>(null);
   const [form, setForm] = useState({ enabled: false, phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '', appSecret: '', welcome: '' });
   const [contactForm, setContactForm] = useState({ whatsappNumber: '', supportPhone: '', supportEmail: '', supportHours: '' });
   const [contactBusy, setContactBusy] = useState(false);
@@ -100,6 +104,31 @@ export function WhatsappClient() {
     }
   }
 
+  async function testConnection() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await api<{
+        connected: boolean;
+        displayPhoneNumber: string | null;
+        verifiedName: string | null;
+        webhookUrl: string;
+      }>('/api/admin/whatsapp/test', { method: 'POST' });
+      setTestResult({
+        ok: true,
+        message: 'Meta accepted these credentials.',
+        detail: [res.verifiedName, res.displayPhoneNumber].filter(Boolean).join(' · ') || res.webhookUrl,
+      });
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err instanceof ApiClientError ? err.message : 'Could not reach Meta. Check the credentials and try again.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
   async function saveContacts() {
     setContactBusy(true);
     try {
@@ -132,6 +161,7 @@ export function WhatsappClient() {
   if (loading) return <div className="space-y-3">{[0, 1].map((i) => <div key={i} className="skeleton h-40" />)}</div>;
 
   const webhookUrl = `${data?.publicUrl ?? ''}${data?.webhookPath ?? '/api/webhooks/whatsapp'}`;
+  const notReady = data?.enabled && (!data.provider || !data.provider.canSend || !data.provider.canReceive);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
@@ -169,9 +199,38 @@ export function WhatsappClient() {
             <button type="button" onClick={async () => { await copyToClipboard(webhookUrl); toast({ title: 'Webhook URL copied', tone: 'success' }); }} className="text-ink-400 hover:text-ink-700" aria-label="Copy webhook URL"><Copy className="h-3.5 w-3.5" /></button>
           </div>
 
-          <Button onClick={save} loading={busy} className="mt-4 w-full">
-            {saved ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />} {saved ? 'Saved' : 'Save configuration'}
-          </Button>
+          {webhookUrl.includes('localhost') || webhookUrl.includes('127.0.0.1') ? (
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10.5px] text-amber-800">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <p>Meta cannot reach a localhost URL. Set the brand&apos;s public domain in Settings so this webhook becomes reachable from the internet.</p>
+            </div>
+          ) : null}
+
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <Button onClick={save} loading={busy}>
+              {saved ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />} {saved ? 'Saved' : 'Save configuration'}
+            </Button>
+            <Button variant="outline" onClick={testConnection} loading={testing}>
+              <ShieldCheck className="h-4 w-4" /> Test Meta connection
+            </Button>
+          </div>
+
+          {testResult ? (
+            <div className={cn('mt-3 rounded-xl border p-3 text-[11px]', testResult.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800')}>
+              <p className="font-bold">{testResult.message}</p>
+              {testResult.detail ? <p className="mt-0.5 break-all opacity-80">{testResult.detail}</p> : null}
+            </div>
+          ) : null}
+
+          <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-3">
+            <p className="text-[9.5px] font-bold uppercase tracking-wider text-ink-400">Meta setup checklist</p>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[10.5px] leading-relaxed text-ink-600">
+              <li>Paste the webhook URL above into Meta → WhatsApp → Configuration, with the same verify token.</li>
+              <li>Subscribe the app to the <span className="font-mono">messages</span> field so incoming chats reach this bot.</li>
+              <li>Enter the Phone number ID, permanent access token and app secret from Meta, then save.</li>
+              <li>Press <span className="font-semibold">Test Meta connection</span>; a green result means the bot can send replies.</li>
+            </ol>
+          </div>
         </div>
 
         <div className="card p-5">

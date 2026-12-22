@@ -31,6 +31,7 @@ export default async function ElectricityPage() {
         <Card className="p-4 sm:p-6">
           <BuyElectricityForm
             balance={wallet.balance}
+            hasTransactionPin={Boolean(auth.user.transactionPinHash)}
             billers={rows.map((row) => ({
               id: row.id,
               service: row.service,

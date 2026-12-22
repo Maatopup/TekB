@@ -24,6 +24,14 @@ interface Plan {
   metadataJson: Record<string, unknown> | null;
 }
 
+interface ProviderOption {
+  id: string;
+  name: string;
+  slug: string;
+  adapterKey: string;
+  status: string;
+}
+
 interface Biller {
   id: string;
   service: string;
@@ -41,6 +49,7 @@ export function CatalogClient() {
   const [tab, setTab] = useState<'plans' | 'billers'>('plans');
   const [plans, setPlans] = useState<Plan[]>([]);
   const [billers, setBillers] = useState<Biller[]>([]);
+  const [providers, setProviders] = useState<ProviderOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [serviceFilter, setServiceFilter] = useState('');
@@ -62,14 +71,23 @@ export function CatalogClient() {
     shortName: '',
     meterTypes: 'PREPAID,POSTPAID',
   });
-  const [billerForm, setBillerForm] = useState({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+  const [billerForm, setBillerForm] = useState({
+    service: 'ELECTRICITY',
+    code: '',
+    name: '',
+    shortName: '',
+    meterTypes: 'PREPAID,POSTPAID',
+    providerCode: '',
+    providerCodes: {} as Record<string, string>,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api<{ plans: Plan[]; billers: Biller[] }>('/api/admin/catalog');
+      const data = await api<{ plans: Plan[]; billers: Biller[]; providers: ProviderOption[] }>('/api/admin/catalog');
       setPlans(data.plans);
       setBillers(data.billers);
+      setProviders(data.providers ?? []);
     } catch (err) {
       toast({ title: 'Could not load catalog', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
     } finally {
@@ -229,15 +247,25 @@ export function CatalogClient() {
     setError(null);
     setBillerModal(biller);
     if (biller === 'new') {
-      setBillerForm({ service: 'ELECTRICITY', code: '', name: '', shortName: '', meterTypes: 'PREPAID,POSTPAID', providerCode: '' });
+      setBillerForm({
+        service: 'ELECTRICITY',
+        code: '',
+        name: '',
+        shortName: '',
+        meterTypes: 'PREPAID,POSTPAID',
+        providerCode: '',
+        providerCodes: {},
+      });
     } else {
+      const codes = biller.providerCodesJson ?? {};
       setBillerForm({
         service: biller.service,
         code: biller.code,
         name: biller.name,
         shortName: biller.shortName ?? '',
         meterTypes: (biller.meterTypesJson ?? []).join(','),
-        providerCode: biller.providerCodesJson && Object.values(biller.providerCodesJson)[0] ? Object.values(biller.providerCodesJson)[0] : '',
+        providerCode: codes.primary ?? '',
+        providerCodes: codes,
       });
     }
   }
@@ -247,13 +275,21 @@ export function CatalogClient() {
     setBusy(true);
     setError(null);
     try {
+      const providerCodes = Object.fromEntries(
+        Object.entries(billerForm.providerCodes)
+          .map(([key, value]) => [key, value.trim()])
+          .filter(([, value]) => Boolean(value)),
+      );
+      const primary = billerForm.providerCode.trim();
+      if (primary) providerCodes.primary = primary;
+      else delete providerCodes.primary;
       const payload = {
         service: billerForm.service,
         code: billerForm.code,
         name: billerForm.name,
         shortName: billerForm.shortName || undefined,
         meterTypes: billerForm.meterTypes.split(',').map((v) => v.trim().toUpperCase()).filter(Boolean),
-        providerCodes: billerForm.providerCode ? { primary: billerForm.providerCode } : {},
+        providerCodes,
       };
       if (billerModal === 'new') {
         await api('/api/admin/catalog', { method: 'POST', json: { resource: 'biller', data: payload } });
@@ -488,7 +524,41 @@ export function CatalogClient() {
           <Field label="Name" htmlFor="b-name"><Input id="b-name" value={billerForm.name} onChange={(e) => setBillerForm({ ...billerForm, name: e.target.value })} /></Field>
           <Field label="Short name" htmlFor="b-short"><Input id="b-short" value={billerForm.shortName} onChange={(e) => setBillerForm({ ...billerForm, shortName: e.target.value })} /></Field>
           <Field label="Meter types" htmlFor="b-meter" hint="Comma separated"><Input id="b-meter" value={billerForm.meterTypes} onChange={(e) => setBillerForm({ ...billerForm, meterTypes: e.target.value })} /></Field>
-          <Field label="Provider biller ID" htmlFor="b-pcode"><Input id="b-pcode" value={billerForm.providerCode} onChange={(e) => setBillerForm({ ...billerForm, providerCode: e.target.value })} /></Field>
+          <Field label="Default provider biller ID" htmlFor="b-pcode" hint="Fallback used when a provider-specific ID below is blank"><Input id="b-pcode" value={billerForm.providerCode} onChange={(e) => setBillerForm({ ...billerForm, providerCode: e.target.value })} placeholder="e.g. 3" /></Field>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <p className="text-[11.5px] font-bold text-ink-900">Provider unit IDs</p>
+          <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-600">
+            Each provider has its own ID for this {billerForm.service === 'ELECTRICITY' ? 'disco' : 'biller'} (sometimes shown as
+            &quot;unit provider ID&quot;). Copy it from that provider&apos;s dashboard. This is what stops the
+            &quot;Unit Provider Id Required&quot; error.
+          </p>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {providers.map((provider) => (
+              <Field
+                key={provider.id}
+                label={provider.name}
+                htmlFor={`b-provider-${provider.id}`}
+                hint={`${provider.adapterKey} · ${provider.status.toLowerCase()}`}
+              >
+                <Input
+                  id={`b-provider-${provider.id}`}
+                  value={billerForm.providerCodes[provider.id] ?? ''}
+                  onChange={(e) =>
+                    setBillerForm({
+                      ...billerForm,
+                      providerCodes: { ...billerForm.providerCodes, [provider.id]: e.target.value },
+                    })
+                  }
+                  placeholder="Provider dashboard ID"
+                />
+              </Field>
+            ))}
+            {providers.length === 0 ? (
+              <p className="text-[10.5px] text-ink-500 sm:col-span-2">No VTU providers yet. Add one under Providers &amp; routing.</p>
+            ) : null}
+          </div>
         </div>
         {error ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
       </Modal>

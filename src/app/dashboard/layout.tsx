@@ -44,6 +44,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       balanceKobo={wallet.balance}
       unread={Number(unread[0]?.count ?? 0)}
       reservedAccountNumber={account?.accountNumber ?? null}
+      hasPin={Boolean(auth.user.transactionPinHash)}
     >
       {children}
     </DashboardShell>

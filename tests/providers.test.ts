@@ -318,6 +318,45 @@ test('Maatopup cable verification posts the provider and IUC number', async () =
   assert.equal(result?.customerName, 'MUSA IBRAHIM');
 });
 
+test('TekB Hub verification sends the disco as provider and provider_id aliases', async () => {
+  const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
+  const adapter = new VtuProviderAdapter('tekbhub', 'TekB Hub', ['ELECTRICITY']);
+  const originalFetch = globalThis.fetch;
+  const captured: { value?: { url: string; body: Record<string, unknown> } } = {};
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    return new Response(
+      JSON.stringify({ status: 'success', data: { customer_name: 'KANO CUSTOMER' } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+  let result: Awaited<ReturnType<typeof adapter.verify>> | undefined;
+  try {
+    result = await adapter.verify({
+      provider: {
+        id: 'prv_tekbhub',
+        baseUrl: 'https://tekbhub.com',
+        configJson: defaultProviderConfig('tekbhub'),
+      },
+      config: defaultProviderConfig('tekbhub') as Record<string, unknown>,
+      credentials: { username: 'user', password: 'pass' },
+      service: 'ELECTRICITY',
+      billerCode: 'KEDCO',
+      providerBillerCode: '3',
+      recipient: '12345678901',
+      meterType: 'prepaid',
+    } as never);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(captured.value?.url, 'https://tekbhub.com/api/v1/verify-customer');
+  assert.equal(captured.value?.body.provider, '3');
+  assert.equal(captured.value?.body.provider_id, '3');
+  assert.equal(captured.value?.body.meter_number, '12345678901');
+  assert.equal(result?.success, true);
+  assert.equal(result?.customerName, 'KANO CUSTOMER');
+});
+
 test('biller provider codes resolve the catalog primary value', async () => {
   const { resolveBillerProviderCode } = await import('../src/lib/services/verification');
   assert.equal(resolveBillerProviderCode({ primary: '2' }, 'prv_maatopup', 'maatopup', 'DSTV'), '2');
