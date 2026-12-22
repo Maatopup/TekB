@@ -17,7 +17,10 @@ Upload and extract the one you need into the application root described below.
 ## What changed in this build
 
 - **Purchases are checked before the wallet is debited.** Admin → Providers now
-  opens with a **Purchase readiness** panel. It shows, for every service,
+  opens with a **Purchase readiness** panel and, when a provider needs numeric
+  network IDs, an amber **Network IDs missing** bar plus an **Add network IDs**
+  button on its card. The four ID fields sit near the top of the Configure
+  dialog. It shows, for every service,
   whether at least one route can actually send an order out, and the exact
   reason when it cannot (disabled provider, missing credentials, missing base
   URL, missing endpoint, or unmapped network ID). A sale with no ready route is

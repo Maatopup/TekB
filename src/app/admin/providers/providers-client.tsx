@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, Loader2, Plug, Plus, RefreshCw, Save, Server, Settings2, ShieldAlert, X, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, KeyRound, Loader2, Plug, Plus, RefreshCw, Save, Server, Settings2, ShieldAlert, X, Zap } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -66,6 +66,25 @@ interface ProviderService {
 
 const SERVICES = ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'] as const;
 const NETWORK_KEYS = ['MTN', 'GLO', 'AIRTEL', '9MOBILE'] as const;
+
+function networkCodesFrom(config: Record<string, unknown> | null | undefined): Record<string, string> {
+  const raw = config?.networkCodes;
+  const saved = raw && typeof raw === 'object' ? (raw as Record<string, string>) : {};
+  const lookup = new Map(Object.entries(saved).map(([key, value]) => [key.toUpperCase(), value]));
+  return Object.fromEntries(NETWORK_KEYS.map((network) => [network, lookup.get(network) ?? '']));
+}
+
+function requiresNetworkIds(provider: Provider): boolean {
+  return (
+    provider.adapterKey === 'maatopup' ||
+    Boolean((provider.configJson as Record<string, unknown> | null)?.requireNetworkCodes)
+  );
+}
+
+function networkCodeStatus(provider: Provider): number {
+  const codes = networkCodesFrom(provider.configJson);
+  return NETWORK_KEYS.filter((network) => Boolean(codes[network]?.trim())).length;
+}
 const ADAPTERS = [
   { value: 'mock', label: 'Sandbox simulator (mock)', kind: 'VTU' },
   { value: 'tekbhub', label: 'TekB Hub', kind: 'VTU' },
@@ -129,9 +148,8 @@ function CredentialFields({
       </div>
       {adapterKey === 'maatopup' ? (
         <p className="mt-2 text-[10.5px] leading-relaxed text-ink-500">
-          Network IDs are required for data and airtime. Add them in Advanced config as
-          <code className="mx-1 rounded bg-white px-1 py-0.5 font-mono text-[10px] text-ink-700">networkCodes</code>
-          using the IDs shown in your Maatopup dashboard.
+          Network IDs are required for data and airtime. Use the <strong>Network IDs</strong> fields below
+          (under Advanced config) and copy the IDs from your Maatopup dashboard/API docs.
         </p>
       ) : null}
     </div>
@@ -141,17 +159,37 @@ function CredentialFields({
 function NetworkCodeFields({
   values,
   onChange,
+  required,
 }: {
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
+  required: boolean;
 }) {
+  const missing = NETWORK_KEYS.filter((network) => !values[network]?.trim());
   return (
-    <div className="mt-2 rounded-xl border border-ink-200 bg-ink-50/50 p-3">
-      <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Provider network IDs</p>
-      <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
-        Only needed when your provider uses numeric network IDs (Maatopup does). Copy each ID from the provider
-        dashboard; leave blank when the provider accepts MTN/GLO/AIRTEL/9MOBILE names.
+    <div
+      id="network-ids-section"
+      className={cn(
+        'mt-2 rounded-xl border p-3',
+        required && missing.length > 0 ? 'border-amber-300 bg-amber-50/70' : 'border-ink-200 bg-ink-50/50',
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-bold text-ink-800">Network IDs</p>
+        <span className={cn('badge !text-[9px]', missing.length === 0 ? 'badge-success' : 'badge-warning')}>
+          {NETWORK_KEYS.length - missing.length}/{NETWORK_KEYS.length} filled
+        </span>
+      </div>
+      <p className="mt-1 text-[10.5px] leading-relaxed text-ink-600">
+        {required
+          ? 'This provider needs its own numeric IDs for data and airtime. Open your provider dashboard/API docs and copy the ID for each network below. Data and airtime cannot leave the site until these are filled.'
+          : 'Optional. Only fill these if your provider uses numeric network IDs instead of MTN/GLO/AIRTEL/9MOBILE names.'}
       </p>
+      {required && missing.length > 0 ? (
+        <p className="mt-1 text-[10.5px] font-semibold text-amber-800">
+          Still missing: {missing.join(', ')}
+        </p>
+      ) : null}
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {NETWORK_KEYS.map((network) => (
           <Field key={network} label={network} htmlFor={`network-code-${network}`}>
@@ -160,7 +198,7 @@ function NetworkCodeFields({
               inputMode="numeric"
               value={values[network] ?? ''}
               onChange={(event) => onChange(network, event.target.value)}
-              placeholder="e.g. 1"
+              placeholder="Provider ID"
             />
           </Field>
         ))}
@@ -240,15 +278,7 @@ export function ProvidersClient() {
 
   function openConfig(provider: Provider) {
     const config = (provider.configJson ?? {}) as Record<string, unknown>;
-    const savedCodes = (config.networkCodes ?? {}) as Record<string, string>;
-    setNetworkCodes(
-      Object.fromEntries(
-        NETWORK_KEYS.map((network) => [
-          network,
-          savedCodes[network] ?? savedCodes[network.toUpperCase()] ?? '',
-        ]),
-      ),
-    );
+    setNetworkCodes(networkCodesFrom(config));
     setEditing(provider);
     setError(null);
     setForm((current) => ({
@@ -480,6 +510,28 @@ export function ProvidersClient() {
         <Button size="sm" onClick={openAdd}><Plus className="h-3.5 w-3.5" /> Connect provider</Button>
       </div>
 
+      {providers
+        .filter((provider) => requiresNetworkIds(provider) && networkCodeStatus(provider) < NETWORK_KEYS.length)
+        .map((provider) => (
+          <div key={`network-warning-${provider.id}`} className="card mb-4 flex flex-col gap-3 border-amber-300 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
+                <KeyRound className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[12.5px] font-bold text-ink-900">Network IDs missing for {provider.name}</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-ink-600">
+                  Data and airtime are blocked until all four IDs are saved. Copy them from your {provider.name}{' '}
+                  dashboard/API docs — do not guess.
+                </p>
+              </div>
+            </div>
+            <Button size="sm" onClick={() => openConfig(provider)}>
+              <KeyRound className="h-3.5 w-3.5" /> Add network IDs
+            </Button>
+          </div>
+        ))}
+
       <div className="card mb-4 overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 px-4 py-3">
           <div>
@@ -571,6 +623,11 @@ export function ProvidersClient() {
                 <span className={cn('badge !text-[9px]', provider.status === 'ACTIVE' ? 'badge-success' : 'badge-neutral')}>{provider.status.toLowerCase()}</span>
                 <span className="badge !text-[9px] badge-neutral">{provider.consecutiveFailures} consecutive fails</span>
                 {!provider.hasCredentials ? <span className="badge !text-[9px] badge-warning">No credentials</span> : null}
+                {requiresNetworkIds(provider) ? (
+                  <span className={cn('badge !text-[9px]', networkCodeStatus(provider) === NETWORK_KEYS.length ? 'badge-success' : 'badge-warning')}>
+                    Network IDs {networkCodeStatus(provider)}/{NETWORK_KEYS.length}
+                  </span>
+                ) : null}
                 <span className="badge !text-[9px] badge-neutral">{provider.baseUrl ? 'Custom URL' : 'Default URL'}</span>
               </div>
 
@@ -588,6 +645,15 @@ export function ProvidersClient() {
                 <Button size="sm" variant="ghost" onClick={() => openConfig(provider)}>
                   <Settings2 className="h-3.5 w-3.5" /> Configure
                 </Button>
+                {requiresNetworkIds(provider) ? (
+                  <Button
+                    size="sm"
+                    variant={networkCodeStatus(provider) === NETWORK_KEYS.length ? 'outline' : 'primary'}
+                    onClick={() => openConfig(provider)}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" /> {networkCodeStatus(provider) === NETWORK_KEYS.length ? 'Network IDs' : 'Add network IDs'}
+                  </Button>
+                ) : null}
                 <Button size="sm" variant={provider.status === 'ACTIVE' ? 'ghost' : 'primary'} onClick={() => toggleStatus(provider)}>
                   {provider.status === 'ACTIVE' ? 'Disable' : 'Enable'}
                 </Button>
@@ -744,12 +810,16 @@ export function ProvidersClient() {
           values={form.credentials}
           onChange={(key, value) => setForm((current) => ({ ...current, credentials: { ...current.credentials, [key]: value } }))}
         />
+        <NetworkCodeFields
+          values={networkCodes}
+          required={form.adapterKey === 'maatopup'}
+          onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))}
+        />
         <div className="mt-3 flex items-center justify-between gap-2">
           <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Advanced config (JSON)</p>
           <button type="button" onClick={restoreRecommended} className="text-[10px] font-semibold text-brand-700 hover:underline">Restore recommended endpoints</button>
         </div>
         <textarea id="p-config" rows={4} className="input mt-1 font-mono text-[11px]" value={form.config} onChange={(e) => setForm({ ...form, config: e.target.value })} />
-        <NetworkCodeFields values={networkCodes} onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))} />
         <div className="mt-3">
           <p className="label">Services</p>
           <div className="flex flex-wrap gap-2">
@@ -794,6 +864,11 @@ export function ProvidersClient() {
                 <option value="MAINTENANCE">Maintenance</option>
               </Select>
             </Field>
+            <NetworkCodeFields
+              values={networkCodes}
+              required={editing.adapterKey === 'maatopup'}
+              onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))}
+            />
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Advanced config (JSON)</p>
               <button type="button" onClick={restoreRecommended} className="text-[10px] font-semibold text-brand-700 hover:underline">Restore recommended endpoints</button>
@@ -805,7 +880,6 @@ export function ProvidersClient() {
               value={form.config}
               onChange={(event) => setForm({ ...form, config: event.target.value })}
             />
-            <NetworkCodeFields values={networkCodes} onChange={(key, value) => setNetworkCodes((current) => ({ ...current, [key]: value }))} />
             <div className="rounded-xl bg-ink-50 p-3">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Replace credentials</p>
               <p className="mt-0.5 text-[10.5px] text-ink-500">Only the credentials this provider needs are shown.</p>
