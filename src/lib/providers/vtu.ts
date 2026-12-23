@@ -194,11 +194,17 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
     const authType = (config.authType as string | undefined) ?? 'bearer';
     const usesBasicAuth = authType === 'basic' || authType === 'basic-token';
-    const hasBasicCredentials = Boolean(credentials.username || credentials.email || credentials.password || token);
-    if (authType !== 'none' && (usesBasicAuth ? !hasBasicCredentials : !token)) {
+    const canUseBasic = Boolean((credentials.username || credentials.email) && credentials.password);
+    const usesAutoAuth = authType === 'auto';
+    const hasCredentials = usesBasicAuth
+      ? Boolean(credentials.username || credentials.email || credentials.password || token)
+      : usesAutoAuth
+        ? Boolean(token || canUseBasic)
+        : Boolean(token);
+    if (authType !== 'none' && !hasCredentials) {
       return {
         ok: false,
-        message: usesBasicAuth
+        message: usesBasicAuth || usesAutoAuth
           ? 'Add the provider login details first, then run the connection test.'
           : 'Add the provider API key first, then run the connection test.',
         latencyMs: 0,
@@ -235,9 +241,12 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       };
     }
     if (result.status === 403) {
+      // Vendors use 403 for a rejected/ malformed Authorization header, not
+      // just for a permission problem. Treat it as a failed test so the admin
+      // sees the problem instead of a false green tick.
       return {
         ok: false,
-        message: `The ${usesBasicAuth ? 'login details were' : 'API key was'} accepted but access is forbidden (HTTP 403)${suffix}`,
+        message: `The provider rejected the ${usesBasicAuth || usesAutoAuth ? 'credentials' : 'API key'} (HTTP 403)${suffix}. Check the Authorization format and the saved token.`,
         latencyMs: result.latencyMs,
       };
     }

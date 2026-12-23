@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAuthHeaders, buildRequestBody, describeFetchFailure } from '../src/lib/providers/base';
+import { buildAuthHeaders, buildRequestBody, describeFetchFailure, mergeCredentials, postJson } from '../src/lib/providers/base';
 import {
   PROVIDER_CREDENTIAL_FIELDS,
   defaultProviderConfig,
@@ -54,11 +54,11 @@ test('TekB Hub sends Base64(username:password) verbatim in Authorization', () =>
   );
 });
 
-test('QuicklySIM authenticates with Basic Base64(email:password)', () => {
+test('QuicklySIM falls back to Basic Base64(email:password) when no token is saved', () => {
   const fields = PROVIDER_CREDENTIAL_FIELDS.quicklysim;
-  assert.deepEqual(fields.map((field) => field.key), ['email', 'password']);
+  assert.deepEqual(fields.map((field) => field.key), ['token', 'email', 'password']);
   const config = defaultProviderConfig('quicklysim');
-  assert.equal(config.authType, 'basic');
+  assert.equal(config.authType, 'auto');
   const headers = buildAuthHeaders(
     { email: 'merchant@example.com', password: 's3cret-pass' },
     config as Record<string, unknown>,
@@ -69,7 +69,13 @@ test('QuicklySIM authenticates with Basic Base64(email:password)', () => {
   );
 });
 
-test('QuicklySIM connection test posts to /api/user with Basic auth', async () => {
+test('QuicklySIM prefers the dashboard JWT/API token as Bearer auth', () => {
+  const config = defaultProviderConfig('quicklysim');
+  const headers = buildAuthHeaders({ token: 'qs_live_token' }, config as Record<string, unknown>);
+  assert.equal(headers.Authorization, 'Bearer qs_live_token');
+});
+
+test('QuicklySIM connection test GETs /api/user with Basic auth', async () => {
   const { getAdapter } = await import('../src/lib/providers/index');
   const adapter = getAdapter('quicklysim');
   assert.ok(adapter);
@@ -102,7 +108,7 @@ test('QuicklySIM connection test posts to /api/user with Basic auth', async () =
   }
 
   assert.equal(captured.url, 'https://quicklysim.com/api/user');
-  assert.equal(captured.method, 'POST');
+  assert.equal(captured.method, 'GET');
   assert.equal(
     captured.headers?.Authorization,
     `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
@@ -400,4 +406,50 @@ test('a homepage connection test never claims the API key was accepted', async (
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('POST follows a same-origin 301 redirect without downgrading to GET', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method, body: init?.body });
+    if (calls.length === 1) {
+      return new Response(null, { status: 301, headers: { location: '/api/data/' } });
+    }
+    return new Response(JSON.stringify({ status: 'success' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const result = await postJson(
+      'https://maatopup.com/api/data',
+      { network: '1', phone: '08031234567', data_plan: 'MTN_DT_1GB', ref: 'DAT-1' },
+      { Authorization: 'mp_live_123' },
+      5_000,
+    );
+    assert.equal(result.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.deepEqual(calls.map((call) => call.method), ['POST', 'POST']);
+  assert.equal(calls[1].url, 'https://maatopup.com/api/data/');
+  assert.deepEqual(JSON.parse(String(calls[1].body)), {
+    network: '1',
+    phone: '08031234567',
+    data_plan: 'MTN_DT_1GB',
+    ref: 'DAT-1',
+  });
+});
+
+
+test('saving one credential keeps the existing secret pair intact', () => {
+  const merged = mergeCredentials(
+    { apiKey: 'pv_live_key', apiSecret: 'pv_live_secret' },
+    { apiKey: '', apiSecret: 'pv_new_secret' },
+  );
+  assert.deepEqual(merged, { apiKey: 'pv_live_key', apiSecret: 'pv_new_secret' });
 });

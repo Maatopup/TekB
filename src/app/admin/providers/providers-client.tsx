@@ -382,6 +382,10 @@ export function ProvidersClient() {
           baseUrl: editing.baseUrl ?? '',
           status: editing.status,
           config: parsedConfig,
+          // Saving corrected credentials/endpoints should clear the stale red
+          // failure banner immediately; the next test or sale records fresh
+          // health.
+          resetHealth: true,
           ...(Object.values(credentialsFor(editing.adapterKey, form.credentials)).some(Boolean)
             ? { credentials: credentialsFor(editing.adapterKey, form.credentials) }
             : {}),

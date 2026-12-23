@@ -2,7 +2,7 @@ import { and, asc, inArray, lt, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { providers, tenants, transactions, users } from '@/db/schema';
 import { decryptJson } from '@/lib/crypto';
-import { getJson, getPath, buildAuthHeaders, interpretProviderResponse } from '@/lib/providers/base';
+import { getJson, getPath, buildAuthHeaders, interpretProviderResponse, postJson } from '@/lib/providers/base';
 import { mockPendingHasSettled } from '@/lib/providers/mock';
 import type { ProviderResult, Tenant, User } from '@/lib/types';
 import type { ServiceType } from '@/lib/constants';
@@ -60,7 +60,20 @@ async function queryProviderStatus(input: {
     .replace('{trxId}', encodeURIComponent(transaction.providerRef ?? ''));
   const url = /^https?:\/\//i.test(path) ? path : `${base}${path.startsWith('/') ? '' : '/'}${path}`;
 
-  const response = await getJson(url, buildAuthHeaders(credentials, config), 10_000);
+  const headers = buildAuthHeaders(credentials, config);
+  const statusMethod = String(config.statusMethod ?? 'GET').toUpperCase();
+  const response =
+    statusMethod === 'POST'
+      ? await postJson(
+          url,
+          {
+            reference: transaction.providerRef ?? transaction.reference,
+            ref: transaction.providerRef ?? transaction.reference,
+          },
+          headers,
+          10_000,
+        )
+      : await getJson(url, headers, 10_000);
   if (response.error) return null;
   return interpretProviderResponse(response.payload, {
     mappings: (config.mappings as never) ?? undefined,

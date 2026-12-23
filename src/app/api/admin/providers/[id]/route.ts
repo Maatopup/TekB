@@ -3,7 +3,8 @@ import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
 import { requirePermission } from '@/lib/auth';
 import { ApiError, ok, parseJson, requestIp, withApi } from '@/lib/api';
-import { encryptJson } from '@/lib/crypto';
+import { decryptJson, encryptJson } from '@/lib/crypto';
+import { mergeCredentials } from '@/lib/providers/base';
 import { writeAudit } from '@/lib/audit';
 import { z } from 'zod';
 
@@ -31,7 +32,11 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
     .limit(1);
   if (!provider) throw new ApiError(404, 'Provider not found', 'not_found');
 
-  const hasCredentials = body.credentials && Object.values(body.credentials).some((v) => v && v.length > 0);
+  const existingCredentials = decryptJson<Record<string, string>>(provider.credentialsEncrypted, {});
+  const nextCredentials = body.credentials
+    ? mergeCredentials(existingCredentials, body.credentials)
+    : existingCredentials;
+  const hasCredentials = Object.values(nextCredentials).some((value) => value && value.length > 0);
 
   const [updated] = await withTransaction(async (tx) =>
     tx
@@ -40,13 +45,17 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
         name: body.name ?? provider.name,
         baseUrl: body.baseUrl === '' ? null : body.baseUrl ?? provider.baseUrl,
         status: body.status ?? provider.status,
-        credentialsEncrypted: hasCredentials ? encryptJson(body.credentials) : provider.credentialsEncrypted,
+        credentialsEncrypted: hasCredentials ? encryptJson(nextCredentials) : provider.credentialsEncrypted,
         configJson: body.config ? { ...(provider.configJson ?? {}), ...body.config } : provider.configJson,
         secretsLastFour: hasCredentials
-          ? body.credentials?.username?.slice(-4) ?? body.credentials?.email?.slice(-4) ?? body.credentials?.apiKey?.slice(-4) ?? body.credentials?.token?.slice(-4) ?? provider.secretsLastFour
+          ? nextCredentials.token?.slice(-4) ??
+            nextCredentials.apiKey?.slice(-4) ??
+            nextCredentials.username?.slice(-4) ??
+            nextCredentials.email?.slice(-4) ??
+            provider.secretsLastFour
           : provider.secretsLastFour,
         ...(body.resetHealth
-          ? { healthStatus: 'UNKNOWN', consecutiveFailures: 0, lastError: null }
+          ? { healthStatus: 'UNKNOWN', consecutiveFailures: 0, lastError: null, lastCheckedAt: null }
           : {}),
         updatedAt: new Date(),
       })

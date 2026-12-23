@@ -72,8 +72,13 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
           ELECTRICITY: '/api/electricity/verify',
           CABLE: '/api/cabletv/verify',
         },
-        statusEndpoint: '/api/transaction/status?reference={reference}',
+        statusEndpoint: '/api/transaction/status',
+        // Status lookups are POST-only as well.
+        statusMethod: 'POST',
         testEndpoint: '/api/transaction/status',
+        // The status endpoint only answers POST. Testing it with GET produced
+        // a misleading "Only POST method is allowed" failure in the dashboard.
+        testMethod: 'POST',
         // Maatopup validates the numeric network ID, not the network name, and
         // silently falls back to its first network when the value is not an
         // integer. Require an explicit mapping so we never send MTN traffic to
@@ -126,18 +131,19 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
     case 'quicklysim':
       return {
         baseUrl: 'https://quicklysim.com',
-        // QuicklySIM authenticates with standard HTTP Basic using the account
-        // email and password: Authorization: Basic base64(email:password).
-        authType: 'basic',
+        // QuicklySIM's API lives directly under /api (not /api/v1). Its
+        // dashboard issues a JWT/API token sent as Bearer; the account
+        // email/password are also accepted as Basic for older accounts, so
+        // `auto` uses the token when present and falls back to Basic.
+        authType: 'auto',
         timeoutMs: 20000,
         endpoints: {
-          DATA: '/api/v1/data',
-          AIRTIME: '/api/v1/airtime',
+          DATA: '/api/data',
+          AIRTIME: '/api/topup',
         },
-        verifyEndpoint: '/api/v1/verify',
-        statusEndpoint: '/api/v1/transaction/{reference}',
+        statusEndpoint: '',
         testEndpoint: '/api/user',
-        testMethod: 'POST',
+        testMethod: 'GET',
         mappings: { ...commonMappings },
         amountUnit: 'naira',
       };
@@ -173,8 +179,17 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; lab
     },
   ],
   quicklysim: [
-    { key: 'email', label: 'Account email', hint: 'The email address on your QuicklySIM account' },
-    { key: 'password', label: 'Password', hint: 'Sent with the email as Basic Base64(email:password) authorization' },
+    {
+      key: 'token',
+      label: 'API token / JWT',
+      hint: 'QuicklySIM dashboard → API docs. Sent as Authorization: Bearer <token>. Recommended.',
+    },
+    {
+      key: 'email',
+      label: 'Account email (optional fallback)',
+      hint: 'Only used when no API token is saved; sent with the password as Basic auth.',
+    },
+    { key: 'password', label: 'Password (optional fallback)' },
   ],
   generic: [
     { key: 'token', label: 'Token / API key' },

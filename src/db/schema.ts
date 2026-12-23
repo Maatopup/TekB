@@ -395,7 +395,7 @@ export const providers = sqliteTable(
 
 export type ProviderConfig = {
   timeoutMs?: number;
-  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'none';
+  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'auto' | 'none';
   /** Optional prefix for basic auth, e.g. "Basic". Defaults to Basic/basic-token. */
   basicAuthPrefix?: string;
   authHeader?: string;

@@ -222,8 +222,8 @@ export const PROVIDER_PRESETS = [
     name: 'QuicklySIM',
     docsUrl: 'https://quicklysim.com/user/api-docs',
     kind: 'VTU',
-    authType: 'basic' as const,
-    description: 'QuicklySIM SIM automation API for data and airtime.',
+    authType: 'auto' as const,
+    description: 'QuicklySIM SIM automation API for data and airtime. Uses the dashboard JWT/API token, with Basic email/password fallback.',
   },
   {
     adapterKey: 'payvessel',
