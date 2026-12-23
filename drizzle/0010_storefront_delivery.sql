@@ -21,7 +21,8 @@ ALTER TABLE `storefront_items` ADD COLUMN `variations_json` text;--> statement-b
 ALTER TABLE `storefront_orders` ADD COLUMN `shipping_json` text;--> statement-breakpoint
 ALTER TABLE `storefront_orders` ADD COLUMN `variation_json` text;--> statement-breakpoint
 ALTER TABLE `storefront_orders` ADD COLUMN `idempotency_key` text;--> statement-breakpoint
-ALTER TABLE `storefront_orders` ADD COLUMN `updated_at` integer DEFAULT (unixepoch() * 1000) NOT NULL;--> statement-breakpoint
+ALTER TABLE `storefront_orders` ADD COLUMN `updated_at` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+UPDATE `storefront_orders` SET `updated_at` = `created_at` WHERE `updated_at` = 0;--> statement-breakpoint
 CREATE UNIQUE INDEX `storefront_orders_tenant_idempotency_uq` ON `storefront_orders` (`tenant_id`,`idempotency_key`);--> statement-breakpoint
 INSERT INTO `storefront_categories` (`id`, `tenant_id`, `name`, `slug`, `sort_order`, `is_active`, `created_at`, `updated_at`)
 SELECT lower(hex(randomblob(12))), `tenants`.`id`, 'DATA', 'data', 10, 1, (unixepoch() * 1000), (unixepoch() * 1000)
