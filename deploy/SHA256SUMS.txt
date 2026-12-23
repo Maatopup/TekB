@@ -1,2 +1,3 @@
 66889842150e0a99c221fa0e2063610169025f232d99e931e1056104e814b8ca  deploy/tekb-cpanel-deployment.zip
 b7f29679a11c722ddc6e91539e184657eb857d0cd586add46c4d469da895e124  deploy/tekb-cpanel-prebuilt.zip
+a6bae4fe49471987c9f1152d4416c7ff2ad016b57aec23716f7533ede0607d31  deploy/tekb-store-update.zip
