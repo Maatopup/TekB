@@ -3,6 +3,7 @@ import { db, withTransaction } from '@/db';
 import { cronLocks, rateLimitBuckets, sessions } from '@/db/schema';
 import { env } from '@/lib/env';
 import { reconcileTransactions } from '@/lib/services/reconcile';
+import { processQueuedEmails } from '@/lib/services/email-broadcast';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -47,6 +48,9 @@ async function run(request: Request) {
       .where(lt(rateLimitBuckets.resetAt, new Date(Date.now() - 86_400_000)))
       .returning({ key: rateLimitBuckets.key });
 
+    // Drain any email broadcast left over from a restart or a slow provider.
+    const emailQueue = await processQueuedEmails(20);
+
     await db
       .delete(cronLocks)
       .where(sql`${cronLocks.expiresAt} < ${Date.now()}`)
@@ -55,6 +59,7 @@ async function run(request: Request) {
     return Response.json({
       ok: true,
       summary,
+      emailQueue,
       cleaned: { sessions: expiredSessions.length, rateLimits: staleBuckets.length },
     });
   } catch (error) {

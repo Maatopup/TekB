@@ -34,12 +34,18 @@ export function RegisterForm({ referral, next }: { referral?: string; next?: str
     }
     setLoading(true);
     try {
-      const result = await api<{ previewToken?: string }>('/api/auth/register', {
+      const result = await api<{ previewToken?: string; emailVerificationRequired?: boolean }>('/api/auth/register', {
         method: 'POST',
         json: { ...form, acceptTerms: true },
       });
       if (result.previewToken) storePreviewToken(result.previewToken);
-      toast({ title: 'Account created 🎉', description: 'Fund your wallet to start buying.', tone: 'success' });
+      toast({
+        title: 'Account created 🎉',
+        description: result.emailVerificationRequired
+          ? 'Check your inbox to verify your email address.'
+          : 'Fund your wallet to start buying.',
+        tone: 'success',
+      });
       const destination = next || '/dashboard';
       if (!cookiesAvailable() && result.previewToken) {
         const fallback = new URL(destination, window.location.origin);

@@ -177,6 +177,8 @@ export type Channel = (typeof CHANNELS)[number];
 
 export const NOTIFICATION_EVENTS = {
   WELCOME: 'welcome',
+  EMAIL_VERIFICATION: 'auth.verify_email',
+  EMAIL_VERIFIED: 'auth.email_verified',
   KYC_SUBMITTED: 'kyc.submitted',
   KYC_APPROVED: 'kyc.approved',
   KYC_REJECTED: 'kyc.rejected',

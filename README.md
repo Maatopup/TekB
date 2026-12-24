@@ -93,7 +93,8 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
 - **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
 - **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.
-- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Simulated when credentials are absent.
+- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Admins can post an in-app announcement or queue a durable email broadcast from **Admin → Notifications**. Simulated when credentials are absent.
+- **Email verification**: new self-registered users receive a single-use 24-hour verification link, a dashboard reminder with resend, and a `/verify-email` page. Admin-created staff and installations without a mail provider stay auto-verified so nobody is locked out.
 - **Email template**: responsive, brand-coloured HTML with status badge, transaction details and CTA; preview and test-send from **Admin → Notifications**.
 - **Security**: httpOnly rolling sessions (30 days), CSRF cookie + same-origin checks, rate limits, AES-256-GCM encrypted provider/KYC secrets, bcrypt passwords, signed verification tokens, security headers/CSP, audit logging, tenant scoping on every query.
 - **Stable sessions**: silent rolling refresh every 6–12 h of activity; users are not logged out on navigation, deploys or long-running use.
@@ -167,6 +168,7 @@ Per-tenant PayVessel keys are managed through the provider record (adapter `payv
 - Saving with the bot switched on now refuses to activate until the Phone number ID, access token and app secret are present. **Test Meta connection** checks the saved credentials against Graph and reports the exact Meta error.
 - If the bot is active but credentials are missing, notification delivery reports a failure instead of silently pretending to send a WhatsApp message.
 - The bot identifies customers by their WhatsApp number, shows a menu (data, airtime, balance, history, support, funding, referrals) and executes purchases through the same purchase service and wallet.
+- Inbound Meta message IDs are claimed atomically against a unique `(tenant_id, message_id)` index, so webhook retries and concurrent deliveries never duplicate a bot reply or a purchase.
 - Add the bot's WhatsApp number, support phone, email and hours on the same page; they are included in every menu and support reply, and in the admin dashboard's WhatsApp card.
 - The **transaction console** on that page drives the real bot for the admin's own number or a demo/customer number, so a live purchase can be completed from the site without WhatsApp.
 - Unregistered numbers receive the registration URL for the resolved tenant.

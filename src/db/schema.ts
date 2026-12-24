@@ -157,6 +157,27 @@ export const users = sqliteTable(
   ],
 );
 
+export const emailVerificationTokens = sqliteTable(
+  'email_verification_tokens',
+  {
+    id: id(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('email_verification_tokens_hash_uq').on(t.tokenHash),
+    index('email_verification_tokens_user_idx').on(t.userId, t.createdAt),
+  ],
+);
+
 export const kycSubmissions = sqliteTable(
   'kyc_submissions',
   {
@@ -917,6 +938,7 @@ export const notifications = sqliteTable(
   (t) => [
     index('notifications_tenant_user_created_idx').on(t.tenantId, t.userId, t.createdAt),
     index('notifications_user_read_idx').on(t.userId, t.readAt),
+    index('notifications_channel_status_created_idx').on(t.channel, t.status, t.createdAt),
   ],
 );
 
@@ -1013,7 +1035,14 @@ export const whatsappMessages = sqliteTable(
     payloadJson: json('payload_json'),
     createdAt: createdAt(),
   },
-  (t) => [index('whatsapp_messages_tenant_wa_idx').on(t.tenantId, t.waId, t.createdAt)],
+  (t) => [
+    index('whatsapp_messages_tenant_wa_idx').on(t.tenantId, t.waId, t.createdAt),
+    // Meta retries webhooks; one row per inbound message id makes the claim
+    // atomic so concurrent retries cannot trigger the bot twice.
+    uniqueIndex('whatsapp_messages_message_uq')
+      .on(t.tenantId, t.messageId)
+      .where(sql`${t.messageId} is not null`),
+  ],
 );
 
 /* -------------------------------------------------------------------------- */

@@ -258,6 +258,8 @@ export async function createUserWithWallet(input: {
   role?: 'USER' | 'ADMIN' | 'STAFF' | 'SUPER_ADMIN';
   permissions?: string[] | null;
   kycStatus?: string;
+  /** Defaults to true for admin-created accounts; public sign-up passes false. */
+  emailVerified?: boolean;
   ip?: string;
 }): Promise<User> {
   const passwordHash = await hashPassword(input.password);
@@ -288,7 +290,7 @@ export async function createUserWithWallet(input: {
         permissionsJson: input.permissions ?? null,
         kycStatus: input.kycStatus ?? 'UNVERIFIED',
         kycLevel: input.kycStatus === 'VERIFIED' ? 1 : 0,
-        emailVerifiedAt: new Date(),
+        emailVerifiedAt: input.emailVerified === false ? null : new Date(),
         referredById: referrer?.id ?? null,
       })
       .returning();

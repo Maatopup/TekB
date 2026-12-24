@@ -32,6 +32,7 @@ import {
 import { Logo, LogoMark } from '@/components/logo';
 import { Avatar } from '@/components/ui';
 import { NotificationBell } from './notification-bell';
+import { VerifyEmailBanner } from './verify-email-banner';
 import { SessionKeeper } from './session-keeper';
 import { IdleLock } from '@/components/idle-lock';
 import { cn } from '@/lib/cn';
@@ -102,6 +103,7 @@ export interface DashboardShellProps {
     firstName: string;
     lastName: string;
     email: string;
+    emailVerified?: boolean;
     role: string;
     kycStatus: string;
     avatarUrl?: string | null;
@@ -299,7 +301,10 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:pb-12">
+          {user.emailVerified === false ? <VerifyEmailBanner email={user.email} /> : null}
+          {children}
+        </main>
       </div>
 
       {/* Mobile bottom nav */}

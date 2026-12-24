@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  action: z.enum(['suspend', 'activate', 'credit', 'debit', 'role', 'reset-password', 'verify-kyc']),
+  action: z.enum(['suspend', 'activate', 'credit', 'debit', 'role', 'reset-password', 'verify-kyc', 'verify-email']),
   amountKobo: z.coerce.number().int().min(1).max(100_000_000_00).optional(),
   reason: z.string().trim().max(200).optional(),
   role: z.enum(['ADMIN', 'STAFF', 'USER']).optional(),
@@ -81,6 +81,13 @@ export const PATCH = withApi(async (request, context: { params: Promise<{ id: st
     if (!body.password) throw new ApiError(422, 'Enter a new password', 'password_required');
     const hash = await hashPassword(body.password);
     await withTransaction(async (tx) => tx.update(users).set({ passwordHash: hash }).where(eq(users.id, id)));
+  } else if (body.action === 'verify-email') {
+    await withTransaction(async (tx) =>
+      tx
+        .update(users)
+        .set({ emailVerifiedAt: new Date(), updatedAt: new Date() })
+        .where(eq(users.id, id)),
+    );
   } else if (body.action === 'verify-kyc') {
     if (!hasPermission(auth.user, 'kyc')) {
       throw new ApiError(403, 'KYC permission is required to verify a customer', 'forbidden');

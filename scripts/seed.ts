@@ -72,6 +72,7 @@ const TABLES = [
   'wallets',
   'api_keys',
   'sessions',
+  'email_verification_tokens',
   'kyc_submissions',
   'users',
   'tenants',

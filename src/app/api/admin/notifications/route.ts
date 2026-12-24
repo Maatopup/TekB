@@ -1,9 +1,9 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { notifications, users } from '@/db/schema';
 import { requirePermission } from '@/lib/auth';
 import { ok, paginationParams, parseJson, requestIp, withApi } from '@/lib/api';
-import { notify } from '@/lib/notifications';
+import { notify, type NotificationChannel } from '@/lib/notifications';
 import { writeAudit } from '@/lib/audit';
 import { z } from 'zod';
 
@@ -63,7 +63,7 @@ const broadcastSchema = z.object({
   segment: z.enum(['all', 'verified', 'unverified', 'admins']),
   title: z.string().trim().min(2).max(120),
   body: z.string().trim().min(2).max(1000),
-  channels: z.array(z.enum(['IN_APP', 'EMAIL', 'PUSH'])).max(3).optional(),
+  channels: z.array(z.enum(['IN_APP', 'EMAIL', 'PUSH'])).min(1).max(3).optional(),
 });
 
 export const POST = withApi(async (request) => {
@@ -73,23 +73,45 @@ export const POST = withApi(async (request) => {
   const conditions = [eq(users.tenantId, auth.tenant.id), eq(users.status, 'ACTIVE')];
   if (body.segment === 'verified') conditions.push(eq(users.kycStatus, 'VERIFIED'));
   if (body.segment === 'unverified') conditions.push(eq(users.kycStatus, 'UNVERIFIED'));
-  if (body.segment === 'admins') conditions.push(eq(users.role, 'ADMIN'));
+  if (body.segment === 'admins') conditions.push(inArray(users.role, ['ADMIN', 'SUPER_ADMIN', 'STAFF']));
 
+  const channels: NotificationChannel[] = body.channels?.length ? body.channels : ['IN_APP'];
   const recipients = await db
     .select({ id: users.id })
     .from(users)
     .where(and(...conditions))
-    .limit(500);
+    .limit(channels.length === 1 && channels[0] === 'IN_APP' ? 5000 : 1000);
 
-  for (const recipient of recipients) {
-    await notify({
-      tenantId: auth.tenant.id,
-      userId: recipient.id,
-      event: 'admin.broadcast',
-      title: body.title,
-      body: body.body,
-      channels: body.channels ?? ['IN_APP'],
-    });
+  if (channels.length === 1 && channels[0] === 'IN_APP') {
+    // An in-app announcement only needs one insert per recipient; avoid the
+    // per-user dispatch loop so a large audience still posts quickly.
+    for (let offset = 0; offset < recipients.length; offset += 100) {
+      const chunk = recipients.slice(offset, offset + 100);
+      if (chunk.length === 0) continue;
+      await db.insert(notifications).values(
+        chunk.map((recipient) => ({
+          tenantId: auth.tenant.id,
+          userId: recipient.id,
+          event: 'admin.broadcast',
+          title: body.title,
+          body: body.body,
+          channel: 'IN_APP',
+          status: 'SENT',
+          sentAt: new Date(),
+        })),
+      );
+    }
+  } else {
+    for (const recipient of recipients) {
+      await notify({
+        tenantId: auth.tenant.id,
+        userId: recipient.id,
+        event: 'admin.broadcast',
+        title: body.title,
+        body: body.body,
+        channels,
+      });
+    }
   }
 
   await writeAudit({

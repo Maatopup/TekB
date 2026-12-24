@@ -96,6 +96,8 @@ function eventPresentation(event: string): { tone: EmailTone; label: string; eye
   else if (value === 'kyc.rejected') label = 'Action needed';
   else if (value === 'kyc.submitted') label = 'Received';
   else if (value === 'welcome') label = 'Welcome';
+  else if (value === 'auth.verify_email') label = 'Verify email';
+  else if (value === 'auth.email_verified') label = 'Email verified';
   else if (value === 'admin.broadcast') label = 'Announcement';
   else if (value === 'admin.email_test') label = 'Delivery test';
   else if (value === 'inventory.low_stock') label = 'Low stock';
@@ -113,7 +115,9 @@ function eventPresentation(event: string): { tone: EmailTone; label: string; eye
           ? 'Operations update'
           : value.startsWith('security.')
             ? 'Security update'
-            : value === 'admin.broadcast'
+            : value === 'auth.verify_email' || value === 'auth.email_verified'
+              ? 'Account security'
+              : value === 'admin.broadcast'
               ? 'News & updates'
               : value === 'admin.email_test'
                 ? 'Delivery check'

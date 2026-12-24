@@ -10,6 +10,7 @@ import {
 } from '@/db/schema';
 import { sendWhatsappText } from '@/lib/messaging';
 import { env } from '@/lib/env';
+import { tenantPublicUrl } from '@/lib/public-url';
 import { formatNaira } from '@/lib/money';
 import { normalizeNigerianPhone, toWhatsappId } from '@/lib/validation';
 import { getWalletForUser } from './wallet';
@@ -44,13 +45,7 @@ interface BotContext {
   [key: string]: unknown;
 }
 
-export function tenantPublicUrl(tenant: Tenant): string {
-  if (tenant.domain) return `https://${tenant.domain}`;
-  if (env.rootDomain && !['localhost', '127.0.0.1'].includes(env.rootDomain)) {
-    return `https://${tenant.slug}.${env.rootDomain}`;
-  }
-  return `${env.appUrl.replace(/\/$/, '')}/t/${tenant.slug}`;
-}
+export { tenantPublicUrl } from '@/lib/public-url';
 
 function settingsFor(tenant: Tenant): TenantSettings {
   return (tenant.settingsJson ?? {}) as TenantSettings;
@@ -595,6 +590,7 @@ export async function handleWhatsappWebhook(payload: MetaWebhookPayload): Promis
       for (const message of value?.messages ?? []) {
         const waId = (message.from ?? '').replace(/\D/g, '');
         if (!waId) continue;
+        const externalMessageId = message.id?.trim() || null;
         const text =
           message.text?.body ??
           message.interactive?.button_reply?.title ??
@@ -602,33 +598,31 @@ export async function handleWhatsappWebhook(payload: MetaWebhookPayload): Promis
           message.button?.text ??
           '';
 
-        if (message.id) {
-          const [seen] = await db
-            .select({ id: whatsappMessages.id })
-            .from(whatsappMessages)
-            .where(and(eq(whatsappMessages.tenantId, tenant.id), eq(whatsappMessages.messageId, message.id)))
-            .limit(1);
-          if (seen) continue;
-        }
-
-        await withTransaction(async (tx) =>
-          tx.insert(whatsappMessages).values({
+        // Claim the inbound message atomically. Meta retries webhooks (and can
+        // deliver the same event concurrently), so a unique (tenant, message
+        // id) index plus ON CONFLICT DO NOTHING is what prevents duplicated
+        // replies and duplicated purchases. A select-then-insert is racy.
+        const [claimed] = await db
+          .insert(whatsappMessages)
+          .values({
             tenantId: tenant.id,
             waId,
             direction: 'INBOUND',
             body: text || `[${message.type ?? 'unknown'}]`,
             status: 'RECEIVED',
-            messageId: message.id ?? null,
+            messageId: externalMessageId,
             payloadJson: message as unknown as Record<string, unknown>,
-          }),
-        );
+          })
+          .onConflictDoNothing()
+          .returning({ id: whatsappMessages.id });
+        if (!claimed) continue;
 
         if (!text) {
           await reply(tenant, waId, 'I can only understand text messages right now. Type *MENU* to continue.');
           continue;
         }
 
-        const sent = await processInboundMessage({ tenant, waId, text, messageId: message.id });
+        const sent = await processInboundMessage({ tenant, waId, text, messageId: externalMessageId ?? undefined });
         replies.push(...sent);
         processed += 1;
       }
