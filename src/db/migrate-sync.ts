@@ -34,7 +34,11 @@ export function runMigrationsSync(conn: DatabaseSync): void {
     const statements = sql
       .split('--> statement-breakpoint')
       .map((s) => s.trim())
-      .filter((s) => s.length > 0 && !s.startsWith('--'));
+      // Keep a statement that starts with an explanatory SQL comment. The old
+      // filter silently dropped those, which made a migration look applied
+      // while none of its UPDATE statements had run.
+      .map((s) => s.replace(/^(?:--[^\n]*\n\s*)+/, '').trim())
+      .filter((s) => s.length > 0);
     conn.exec('BEGIN;');
     try {
       for (const statement of statements) {
