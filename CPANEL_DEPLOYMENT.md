@@ -6,11 +6,15 @@ with a file-based SQLite database; it does **not** need MySQL.
 
 Two archives are provided:
 
-- `tekb-cpanel-deployment.zip` — source ZIP for Terminal/SSH installs.
-- `tekb-cpanel-prebuilt.zip` — includes the production `.next` build, for
-  **cPanel UI only / no Terminal** installs.
+- `tekb-update-existing-site.zip` — full current source, **no** `.next`, `.env`
+  or database. Use this to update an existing installation; it also works for a
+  fresh Terminal/SSH install where you run the build yourself.
+- `tekb-fresh-install.zip` — complete fresh-install package with the production
+  `.next` build and an empty `data/` folder. Use this for a new cPanel account,
+  especially when there is no Terminal.
 
 Upload and extract the one you need into the application root described below.
+For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ---
 
@@ -93,7 +97,7 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 Keep the application root **outside `public_html`**. The Node process serves
 the site; do not point a static document root at the source folder.
 
-> **No Terminal?** Use `tekb-cpanel-prebuilt.zip` and keep the mode
+> **No Terminal?** Use `tekb-fresh-install.zip` and keep the mode
 > **Production**; it already contains `.next`. If you use the normal source ZIP,
 > set the mode to **Development** for the initial `Run NPM Install` and
 > `cpanel-setup`, then switch back to **Production** before the final restart.
@@ -105,7 +109,8 @@ the site; do not point a static document root at the source folder.
 ### Option A — cPanel File Manager
 
 1. Open **File Manager** and go to `/home/USERNAME/tekb`.
-2. Upload `tekb-cpanel-deployment.zip`.
+2. Upload `tekb-update-existing-site.zip` for an update, or
+`tekb-fresh-install.zip` for a brand-new install.
 3. Right-click the ZIP → **Extract**.
 4. Confirm `server.js`, `package.json`, `src/`, `drizzle/` and `scripts/` are
    directly inside `/home/USERNAME/tekb` (not inside a nested folder).
@@ -114,11 +119,13 @@ the site; do not point a static document root at the source folder.
 
 ```bash
 cd ~/tekb
-unzip ~/tekb-cpanel-deployment.zip
+unzip ~/tekb-update-existing-site.zip
 ```
 
-The ZIP deliberately excludes `node_modules/`, `.next/`, `data/`, `.env` and
-`.git/`. Those are created on the server.
+The update ZIP deliberately excludes `node_modules/`, `.next/`, `.env` and
+`.git/`; those are created on the server. The fresh-install ZIP includes
+`.next/` and an empty `data/` folder, but still excludes `node_modules/`,
+`.env` and `.git/`.
 
 ---
 
@@ -249,14 +256,14 @@ npm run build:prod
 
 ### Option B — No Terminal (recommended for cPanel UI only)
 
-Use **`tekb-cpanel-prebuilt.zip`** for this path. It already contains the
+Use **`tekb-fresh-install.zip`** for this path. It already contains the
 production `.next` build, so the server does **not** need to compile anything.
 The normal source ZIP also works if you run `cpanel-setup` from the UI (see the
 note at the end of this section).
 
 1. Create the Node.js application in **Production** mode with Node 22, startup
    file `server.js` (§2).
-2. Upload and extract `tekb-cpanel-prebuilt.zip` into the application root
+2. Upload and extract `tekb-fresh-install.zip` into the application root
    (§3).
 3. Create `.env` in File Manager (§4).
 4. In **Setup Node.js App**, click **Edit** next to the application.
@@ -486,9 +493,11 @@ recommended after source updates.
 
 Two archives are provided:
 
-- **`tekb-cpanel-deployment.zip`** — source archive for Terminal/SSH installs.
-- **`tekb-cpanel-prebuilt.zip`** — same files plus the production `.next`
-  build. Use this for the no-terminal path; no build step is required.
+- **`tekb-update-existing-site.zip`** — full source archive for updating a
+  live site (or a Terminal/SSH install where you run the build yourself).
+- **`tekb-fresh-install.zip`** — complete fresh-install package: the same files
+  plus the production `.next` build and an empty `data/` folder. No build step
+  is required.
 
 ```text
 server.js                 cPanel/Passenger startup file
@@ -501,9 +510,12 @@ drizzle/                  SQLite migrations and journal
 public/                   static assets
 .env.example              environment template
 CPANEL_DEPLOYMENT.md      this guide
+FRESH_INSTALL.md          short fresh-install walkthrough
 README.md                 product and developer documentation
-.next/                    prebuilt archive only (cache excluded)
+.next/                    fresh-install archive only (cache excluded)
+data/                     empty database folder in the fresh-install archive
 ```
 
-Not included: `node_modules/`, `data/`, `.env`, `.git/`, demo database,
-Android project and build caches. The source archive also excludes `.next/`.
+Not included: `node_modules/`, `.env`, `.git/`, demo database, Android project
+and build caches. The update archive also excludes `.next/` and `data/`; the
+fresh-install archive includes an empty `data/` folder.
