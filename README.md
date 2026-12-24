@@ -234,7 +234,7 @@ Increment `versionCode` / `versionName` in `android/app/build.gradle` for every 
 
 ## 8. Multi-tenant operations
 
-- Create tenants at **Admin → Tenants** as the platform owner. Each gets an isolated admin, wallet, sandbox provider, cloned catalogue and default commission rule. The first admin's email and one-time temporary password are shown once on creation — hand them over securely and ask the admin to change the password.
+- Create tenants at **Admin → Tenants** as the platform owner. Each gets an isolated admin, wallet, cloned catalogue, a disabled placeholder provider mapping and a default commission rule. The first admin's email and one-time temporary password are shown once on creation — hand them over securely and ask the admin to change the password.
 - Until DNS is connected, the new brand's team signs in at `/t/<slug>` (for example `/t/smoketwo`) or with `?tenant=<slug>`. The choice is remembered in the `tekb-tenant` cookie, and sessions never cross brands: signing in on one tenant does not grant access to another.
 - Resolve a tenant by:
   - custom domain (`brand.com`, CNAME to the deployment),

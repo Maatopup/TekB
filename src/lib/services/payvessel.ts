@@ -97,8 +97,8 @@ function extractBanks(payload: PayVesselResponse): PayVesselBank[] {
 /**
  * Creates (or returns) the customer's dedicated STATIC reserved account.
  * Requires KYC VERIFIED — enforced here as well as in the UI/API.
- * In sandbox mode (no live PayVessel keys) a clearly-labelled simulated account
- * is issued so the full flow can be demonstrated end to end.
+ * Live API keys are required; `forceSandbox` is retained only for internal
+ * fixtures. Customer-facing calls never create a simulated account.
  */
 export async function createReservedAccount(input: {
   tenant: Tenant;

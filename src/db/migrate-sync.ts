@@ -5,6 +5,19 @@ import type { DatabaseSync } from 'node:sqlite';
 const MIGRATIONS_DIR = path.join(process.cwd(), 'drizzle');
 
 /**
+ * Split one migration file into executable statements. Explanatory SQL
+ * comments at the start of a statement are removed instead of dropping the
+ * whole statement (the previous behaviour silently skipped commented updates).
+ */
+export function splitMigrationStatements(sql: string): string[] {
+  return sql
+    .split('--> statement-breakpoint')
+    .map((s) => s.trim())
+    .map((s) => s.replace(/^(?:--[^\n]*(?:\n|$)\s*)+/, '').trim())
+    .filter((s) => s.length > 0);
+}
+
+/**
  * Applies pending SQL migrations from ./drizzle exactly once, tracked in
  * `__migrations`. Safe to call on every boot (cheap SELECT).
  */
@@ -31,14 +44,7 @@ export function runMigrationsSync(conn: DatabaseSync): void {
   for (const file of files) {
     if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-    const statements = sql
-      .split('--> statement-breakpoint')
-      .map((s) => s.trim())
-      // Keep a statement that starts with an explanatory SQL comment. The old
-      // filter silently dropped those, which made a migration look applied
-      // while none of its UPDATE statements had run.
-      .map((s) => s.replace(/^(?:--[^\n]*\n\s*)+/, '').trim())
-      .filter((s) => s.length > 0);
+    const statements = splitMigrationStatements(sql);
     conn.exec('BEGIN;');
     try {
       for (const statement of statements) {
