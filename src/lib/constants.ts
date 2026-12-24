@@ -79,7 +79,7 @@ export const NETWORK_META: Record<
     color: '#FFCC00',
     bg: 'bg-[#FFCC00]',
     text: 'text-[#111]',
-    prefixes: ['0803', '0806', '0703', '0706', '0813', '0816', '0810', '0814', '0903', '0906', '0913', '0916', '0704'],
+    prefixes: ['0803', '0806', '0703', '0704', '0706', '0707', '0709', '0810', '0813', '0814', '0816', '0903', '0906', '0913', '0916', '0917'],
   },
   GLO: {
     label: 'Glo',
@@ -93,7 +93,7 @@ export const NETWORK_META: Record<
     color: '#E40000',
     bg: 'bg-[#E40000]',
     text: 'text-white',
-    prefixes: ['0802', '0808', '0708', '0812', '0701', '0902', '0901', '0904', '0907', '0912'],
+    prefixes: ['0802', '0808', '0701', '0708', '0812', '0901', '0902', '0904', '0907', '0911', '0912'],
   },
   '9MOBILE': {
     label: '9mobile',
@@ -222,8 +222,8 @@ export const PROVIDER_PRESETS = [
     name: 'QuicklySIM',
     docsUrl: 'https://quicklysim.com/user/api-docs',
     kind: 'VTU',
-    authType: 'auto' as const,
-    description: 'QuicklySIM SIM automation API for data and airtime. Uses the dashboard JWT/API token, with Basic email/password fallback.',
+    authType: 'basic' as const,
+    description: 'QuicklySIM SIM automation API for data and airtime, authenticated with the dashboard email and password.',
   },
   {
     adapterKey: 'payvessel',
@@ -232,14 +232,6 @@ export const PROVIDER_PRESETS = [
     kind: 'PAYMENT',
     authType: 'header-pair' as const,
     description: 'PayVessel customer reserved accounts & wallet funding webhooks.',
-  },
-  {
-    adapterKey: 'mock',
-    name: 'Sandbox Simulator',
-    docsUrl: '/docs#sandbox',
-    kind: 'VTU',
-    authType: 'api-key' as const,
-    description: 'Deterministic sandbox provider for demos and failover testing.',
   },
 ] as const;
 

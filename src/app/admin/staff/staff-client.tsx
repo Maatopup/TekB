@@ -9,8 +9,10 @@ import {
   PauseCircle,
   PlayCircle,
   Plus,
+  Search,
   ShieldCheck,
   UserCog,
+  UserPlus,
 } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
@@ -31,7 +33,18 @@ interface StaffMember {
   createdAt: string;
 }
 
-type Editor = 'create' | 'permissions' | 'password' | 'suspend' | 'activate' | null;
+interface Candidate {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  status: string;
+  kycStatus: string;
+  createdAt: string;
+}
+
+type Editor = 'create' | 'promote' | 'permissions' | 'password' | 'suspend' | 'activate' | null;
 
 const GROUPS = [...new Set(STAFF_PERMISSIONS.map((item) => item.group))];
 
@@ -51,6 +64,10 @@ export function StaffClient() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [permissions, setPermissions] = useState<StaffPermission[]>([...DEFAULT_STAFF_PERMISSIONS]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [candidateQuery, setCandidateQuery] = useState('');
+  const [candidateLoading, setCandidateLoading] = useState(false);
+  const [selectedCandidate, setSelectedCandidate] = useState<Candidate | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +106,34 @@ export function StaffClient() {
     setEditor('create');
   }
 
+  async function loadCandidates(query = candidateQuery) {
+    setCandidateLoading(true);
+    try {
+      const data = await api<{ candidates: Candidate[] }>(
+        `/api/admin/staff/candidates?q=${encodeURIComponent(query.trim())}`,
+      );
+      setCandidates(data.candidates);
+    } catch (err) {
+      toast({
+        title: 'Could not load customers',
+        description: err instanceof ApiClientError ? err.message : undefined,
+        tone: 'error',
+      });
+    } finally {
+      setCandidateLoading(false);
+    }
+  }
+
+  function openPromote() {
+    resetForm();
+    setSelected(null);
+    setSelectedCandidate(null);
+    setCandidateQuery('');
+    setCandidates([]);
+    setEditor('promote');
+    void loadCandidates('');
+  }
+
   function openPermissions(member: StaffMember) {
     setSelected(member);
     setPermissions([...member.permissions]);
@@ -119,6 +164,7 @@ export function StaffClient() {
     if (busy) return;
     setEditor(null);
     setSelected(null);
+    setSelectedCandidate(null);
     setError(null);
   }
 
@@ -139,6 +185,17 @@ export function StaffClient() {
           },
         });
         toast({ title: 'Staff account created', tone: 'success' });
+      } else if (editor === 'promote') {
+        if (!selectedCandidate) throw new Error('Select a customer first');
+        await api('/api/admin/staff/promote', {
+          method: 'POST',
+          json: { userId: selectedCandidate.id, permissions },
+        });
+        toast({
+          title: 'Customer promoted to staff',
+          description: `${selectedCandidate.firstName} ${selectedCandidate.lastName} can now sign in to the admin console.`,
+          tone: 'success',
+        });
       } else if (selected && editor === 'permissions') {
         await api(`/api/admin/staff/${selected.id}`, {
           method: 'PATCH',
@@ -160,6 +217,7 @@ export function StaffClient() {
       }
       setEditor(null);
       setSelected(null);
+      setSelectedCandidate(null);
       setError(null);
       resetForm();
       void load();
@@ -180,7 +238,9 @@ export function StaffClient() {
             password.length >= 8 &&
             permissions.length > 0,
         )
-      : editor === 'permissions'
+      : editor === 'promote'
+        ? Boolean(selectedCandidate && permissions.length > 0)
+        : editor === 'permissions'
         ? permissions.length > 0
         : editor === 'password'
           ? password.length >= 8
@@ -189,7 +249,9 @@ export function StaffClient() {
   const title =
     editor === 'create'
       ? 'Add staff account'
-      : editor === 'permissions'
+      : editor === 'promote'
+        ? 'Promote an existing customer'
+        : editor === 'permissions'
         ? 'Assign permissions'
         : editor === 'password'
           ? 'Reset password'
@@ -215,9 +277,14 @@ export function StaffClient() {
           </div>
         </div>
         {canManage ? (
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" /> Add staff
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={openPromote}>
+              <UserPlus className="h-4 w-4" /> Promote customer
+            </Button>
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" /> Add staff
+            </Button>
+          </div>
         ) : (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink-100 px-3 py-2 text-[10.5px] font-semibold text-ink-500">
             <Lock className="h-3.5 w-3.5" /> View only
@@ -352,9 +419,11 @@ export function StaffClient() {
         onClose={close}
         title={title}
         description={
-          selected
-            ? `${selected.firstName} ${selected.lastName} · ${selected.email}`
-            : 'They sign in at the normal login page with this email and password.'
+          editor === 'promote'
+            ? 'Give an existing customer admin access without creating a second login. Their wallet, orders and profile stay unchanged.'
+            : selected
+              ? `${selected.firstName} ${selected.lastName} · ${selected.email}`
+              : 'They sign in at the normal login page with this email and password.'
         }
         footer={
           <>
@@ -367,7 +436,7 @@ export function StaffClient() {
               disabled={!canSubmit}
               variant={editor === 'suspend' ? 'danger' : 'primary'}
             >
-              {editor === 'create' ? 'Create staff account' : 'Save changes'}
+              {editor === 'create' ? 'Create staff account' : editor === 'promote' ? 'Promote to staff' : 'Save changes'}
             </Button>
           </>
         }
@@ -415,6 +484,69 @@ export function StaffClient() {
             </>
           ) : null}
 
+          {editor === 'promote' ? (
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <Input
+                  value={candidateQuery}
+                  onChange={(event) => setCandidateQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      void loadCandidates();
+                    }
+                  }}
+                  placeholder="Search customer by name, email or phone"
+                />
+                <Button variant="outline" onClick={() => void loadCandidates()} loading={candidateLoading} type="button">
+                  <Search className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+              <div className="max-h-[220px] overflow-y-auto rounded-xl border border-ink-200 scrollbar-thin">
+                {candidateLoading ? (
+                  <p className="px-3 py-4 text-center text-[11.5px] text-ink-400">Loading customers…</p>
+                ) : candidates.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-[11.5px] text-ink-400">
+                    No customer accounts found. Try a different name, email or phone.
+                  </p>
+                ) : (
+                  candidates.map((candidate) => {
+                    const active = selectedCandidate?.id === candidate.id;
+                    return (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        onClick={() => setSelectedCandidate(candidate)}
+                        className={cn(
+                          'flex w-full items-center justify-between gap-3 border-b border-ink-100 px-3 py-2 text-left last:border-0',
+                          active ? 'bg-brand-50' : 'hover:bg-ink-50',
+                        )}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[12px] font-semibold text-ink-900">
+                            {candidate.firstName} {candidate.lastName}
+                          </span>
+                          <span className="block truncate text-[10.5px] text-ink-400">
+                            {candidate.email} · {candidate.phone}
+                          </span>
+                        </span>
+                        <span className={cn('badge !text-[9px]', candidate.kycStatus === 'VERIFIED' ? 'badge-success' : 'badge-neutral')}>
+                          {candidate.kycStatus === 'VERIFIED' ? 'verified' : candidate.kycStatus.toLowerCase()}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              {selectedCandidate ? (
+                <p className="rounded-lg bg-brand-50 px-3 py-2 text-[11px] text-brand-900">
+                  Promoting <strong>{selectedCandidate.firstName} {selectedCandidate.lastName}</strong>. They keep their
+                  existing password and sign in at the same login page.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {editor === 'password' ? (
             <Field label="New password" htmlFor="staff-new-password" hint="At least 8 characters">
               <Input
@@ -437,7 +569,7 @@ export function StaffClient() {
             </p>
           ) : null}
 
-          {editor === 'create' || editor === 'permissions' ? (
+          {editor === 'create' || editor === 'promote' || editor === 'permissions' ? (
             <div className="rounded-xl border border-ink-200">
               <div className="flex items-center justify-between border-b border-ink-100 px-3 py-2">
                 <p className="text-[11.5px] font-bold text-ink-900">Admin sections</p>

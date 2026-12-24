@@ -5,6 +5,7 @@ import {
   PROVIDER_CREDENTIAL_FIELDS,
   defaultProviderConfig,
 } from '../src/lib/providers/presets';
+import { isPayVesselLiveReady, isSandboxReservedAccount } from '../src/lib/services/payvessel';
 import type { ProviderRequest } from '../src/lib/types';
 
 function maatopupRequest(service: ProviderRequest['transaction']['service']) {
@@ -56,9 +57,9 @@ test('TekB Hub sends Base64(username:password) verbatim in Authorization', () =>
 
 test('QuicklySIM falls back to Basic Base64(email:password) when no token is saved', () => {
   const fields = PROVIDER_CREDENTIAL_FIELDS.quicklysim;
-  assert.deepEqual(fields.map((field) => field.key), ['token', 'email', 'password']);
+  assert.deepEqual(fields.map((field) => field.key), ['email', 'password']);
   const config = defaultProviderConfig('quicklysim');
-  assert.equal(config.authType, 'auto');
+  assert.equal(config.authType, 'basic');
   const headers = buildAuthHeaders(
     { email: 'merchant@example.com', password: 's3cret-pass' },
     config as Record<string, unknown>,
@@ -69,13 +70,7 @@ test('QuicklySIM falls back to Basic Base64(email:password) when no token is sav
   );
 });
 
-test('QuicklySIM prefers the dashboard JWT/API token as Bearer auth', () => {
-  const config = defaultProviderConfig('quicklysim');
-  const headers = buildAuthHeaders({ token: 'qs_live_token' }, config as Record<string, unknown>);
-  assert.equal(headers.Authorization, 'Bearer qs_live_token');
-});
-
-test('QuicklySIM connection test GETs /api/user with Basic auth', async () => {
+test('QuicklySIM connection test POSTs /api/user with Basic auth', async () => {
   const { getAdapter } = await import('../src/lib/providers/index');
   const adapter = getAdapter('quicklysim');
   assert.ok(adapter);
@@ -108,7 +103,7 @@ test('QuicklySIM connection test GETs /api/user with Basic auth', async () => {
   }
 
   assert.equal(captured.url, 'https://quicklysim.com/api/user');
-  assert.equal(captured.method, 'GET');
+  assert.equal(captured.method, 'POST');
   assert.equal(
     captured.headers?.Authorization,
     `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
@@ -452,4 +447,34 @@ test('saving one credential keeps the existing secret pair intact', () => {
     { apiKey: '', apiSecret: 'pv_new_secret' },
   );
   assert.deepEqual(merged, { apiKey: 'pv_live_key', apiSecret: 'pv_new_secret' });
+});
+
+test('a sandbox reserved account is replaced once live PayVessel keys are saved', () => {
+  const sandbox = isSandboxReservedAccount({ bankName: '9PSB (Sandbox)', rawJson: { simulated: true } });
+  const live = isSandboxReservedAccount({ bankName: '9 Payment Service Bank', rawJson: { accountNumber: '9114530556' } });
+  assert.equal(sandbox, true);
+  assert.equal(live, false);
+
+  assert.equal(
+    isPayVesselLiveReady({
+      id: 'prv_payvessel',
+      name: 'PayVessel',
+      baseUrl: 'https://api.payvessel.com',
+      status: 'ACTIVE',
+      credentials: { apiKey: 'key', apiSecret: 'secret' },
+      config: {},
+    }),
+    true,
+  );
+  assert.equal(
+    isPayVesselLiveReady({
+      id: 'prv_payvessel',
+      name: 'PayVessel',
+      baseUrl: 'https://api.payvessel.com',
+      status: 'ACTIVE',
+      credentials: { apiKey: '', apiSecret: '' },
+      config: {},
+    }),
+    false,
+  );
 });

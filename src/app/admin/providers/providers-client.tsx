@@ -86,7 +86,6 @@ function networkCodeStatus(provider: Provider): number {
   return NETWORK_KEYS.filter((network) => Boolean(codes[network]?.trim())).length;
 }
 const ADAPTERS = [
-  { value: 'mock', label: 'Sandbox simulator (mock)', kind: 'VTU' },
   { value: 'tekbhub', label: 'TekB Hub', kind: 'VTU' },
   { value: 'maatopup', label: 'Maatopup', kind: 'VTU' },
   { value: 'quicklysim', label: 'QuicklySIM', kind: 'VTU' },
@@ -225,7 +224,7 @@ export function ProvidersClient() {
   const [form, setForm] = useState({
     name: '',
     slug: '',
-    adapterKey: 'mock',
+    adapterKey: 'tekbhub',
     baseUrl: '',
     config: '{}',
     services: ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'],
@@ -267,7 +266,7 @@ export function ProvidersClient() {
     setForm({
       name: '',
       slug: '',
-      adapterKey: 'mock',
+      adapterKey: 'tekbhub',
       baseUrl: '',
       config: '{}',
       services: [...SERVICES],
@@ -354,7 +353,7 @@ export function ProvidersClient() {
       });
       toast({ title: 'Provider connected', tone: 'success' });
       setAddOpen(false);
-      setForm({ name: '', slug: '', adapterKey: 'mock', baseUrl: '', config: '{}', services: [...SERVICES], credentials: {} });
+      setForm({ name: '', slug: '', adapterKey: 'tekbhub', baseUrl: '', config: '{}', services: [...SERVICES], credentials: {} });
       void load();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not add provider');

@@ -3,7 +3,13 @@ import { db } from '@/db';
 import { users } from '@/db/schema';
 import { requireUser } from '@/lib/auth';
 import { ApiError, ok, withApi } from '@/lib/api';
-import { createReservedAccount, getReservedAccount } from '@/lib/services/payvessel';
+import {
+  createReservedAccount,
+  getPayVesselProvider,
+  getReservedAccount,
+  isPayVesselLiveReady,
+  isSandboxReservedAccount,
+} from '@/lib/services/payvessel';
 import { notify } from '@/lib/notifications';
 import { NOTIFICATION_EVENTS } from '@/lib/constants';
 
@@ -20,8 +26,20 @@ export const POST = withApi(async () => {
     );
   }
 
-  const existing = await getReservedAccount(auth.user.id);
-  if (existing) return ok({ account: existing, created: false });
+  const [existing, provider] = await Promise.all([
+    getReservedAccount(auth.user.id),
+    getPayVesselProvider(auth.tenant.id),
+  ]);
+  const liveReady = isPayVesselLiveReady(provider);
+  const upgradeSandbox = Boolean(existing && isSandboxReservedAccount(existing) && liveReady);
+  if (existing && !upgradeSandbox) return ok({ account: existing, created: false });
+  if (!liveReady) {
+    throw new ApiError(
+      503,
+      'Live funding accounts are not available yet. An administrator needs to connect PayVessel with live API keys.',
+      'provider_not_configured',
+    );
+  }
 
   const account = await createReservedAccount({ tenant: auth.tenant, user: auth.user });
 

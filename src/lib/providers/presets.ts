@@ -131,11 +131,12 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
     case 'quicklysim':
       return {
         baseUrl: 'https://quicklysim.com',
-        // QuicklySIM's API lives directly under /api (not /api/v1). Its
-        // dashboard issues a JWT/API token sent as Bearer; the account
-        // email/password are also accepted as Basic for older accounts, so
-        // `auto` uses the token when present and falls back to Basic.
-        authType: 'auto',
+        // QuicklySIM's API lives directly under /api (not /api/v1). Its API
+        // credentials are the dashboard account email and password, sent as
+        // standard HTTP Basic. The /api/user check is a POST endpoint; using
+        // GET against it returns the misleading 403 "Invalid authorization
+        // format" even when the saved credentials are correct.
+        authType: 'basic',
         timeoutMs: 20000,
         endpoints: {
           DATA: '/api/data',
@@ -143,7 +144,7 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
         },
         statusEndpoint: '',
         testEndpoint: '/api/user',
-        testMethod: 'GET',
+        testMethod: 'POST',
         mappings: { ...commonMappings },
         amountUnit: 'naira',
       };
@@ -179,17 +180,8 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; lab
     },
   ],
   quicklysim: [
-    {
-      key: 'token',
-      label: 'API token / JWT',
-      hint: 'QuicklySIM dashboard → API docs. Sent as Authorization: Bearer <token>. Recommended.',
-    },
-    {
-      key: 'email',
-      label: 'Account email (optional fallback)',
-      hint: 'Only used when no API token is saved; sent with the password as Basic auth.',
-    },
-    { key: 'password', label: 'Password (optional fallback)' },
+    { key: 'email', label: 'Account email', hint: 'The email address on your QuicklySIM dashboard account' },
+    { key: 'password', label: 'Password', hint: 'Sent with the email as Basic Base64(email:password) authorization' },
   ],
   generic: [
     { key: 'token', label: 'Token / API key' },

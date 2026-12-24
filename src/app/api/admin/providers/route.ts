@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne, notInArray } from 'drizzle-orm';
 import { db, withTransaction } from '@/db';
 import { providerServices, providers } from '@/db/schema';
 import { requirePermission } from '@/lib/auth';
@@ -32,13 +32,26 @@ export const GET = withApi(async () => {
   const rows = await db
     .select()
     .from(providers)
-    .where(eq(providers.tenantId, auth.tenant.id))
+    // The in-process sandbox adapter is retired; never expose it as a
+    // connectable provider. Old rows stay in the table only for data integrity.
+    .where(and(eq(providers.tenantId, auth.tenant.id), ne(providers.adapterKey, 'mock')))
     .orderBy(asc(providers.kind), asc(providers.name));
 
   const services = await db
     .select()
     .from(providerServices)
-    .where(eq(providerServices.tenantId, auth.tenant.id))
+    .where(
+      and(
+        eq(providerServices.tenantId, auth.tenant.id),
+        notInArray(
+          providerServices.providerId,
+          db
+            .select({ id: providers.id })
+            .from(providers)
+            .where(and(eq(providers.tenantId, auth.tenant.id), eq(providers.adapterKey, 'mock'))),
+        ),
+      ),
+    )
     .orderBy(asc(providerServices.priority));
 
   return ok({

@@ -104,7 +104,7 @@ export const providerSchema = z.object({
     .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers and dashes')
     .min(2)
     .max(50),
-  adapterKey: z.enum(['tekbhub', 'maatopup', 'quicklysim', 'generic', 'mock', 'payvessel']),
+  adapterKey: z.enum(['tekbhub', 'maatopup', 'quicklysim', 'generic', 'payvessel']),
   kind: z.enum(['VTU', 'PAYMENT', 'KYC']).default('VTU'),
   baseUrl: z.string().trim().url().max(300).optional().or(z.literal('')),
   status: z.enum(['ACTIVE', 'DISABLED', 'MAINTENANCE']).default('ACTIVE'),

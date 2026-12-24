@@ -101,8 +101,10 @@ export const POST = withApi(async (request) => {
         slug: 'sandbox',
         adapterKey: 'mock',
         kind: 'VTU',
-        status: 'ACTIVE',
-        isPrimary: true,
+        // Retired simulator: kept only so cloned catalogue rows have a
+        // provider id. It is hidden from the providers screen and never routes.
+        status: 'DISABLED',
+        isPrimary: false,
         configJson: { timeoutMs: 5000 },
       })
       .returning();
@@ -112,7 +114,7 @@ export const POST = withApi(async (request) => {
         tenantId: tenant.id,
         providerId: sandboxProvider.id,
         service,
-        enabled: true,
+        enabled: false,
         priority: 10,
         fallbackOrder: 10,
       });

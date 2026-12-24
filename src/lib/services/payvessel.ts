@@ -32,6 +32,22 @@ export interface PayVesselProvider {
   config: Record<string, unknown>;
 }
 
+export function isPayVesselLiveReady(provider: PayVesselProvider | null): boolean {
+  return Boolean(
+    provider &&
+    provider.status === 'ACTIVE' &&
+    provider.credentials.apiKey &&
+    provider.credentials.apiSecret,
+  );
+}
+
+export function isSandboxReservedAccount(
+  account: Pick<typeof reservedAccounts.$inferSelect, 'bankName' | 'rawJson'>,
+): boolean {
+  const raw = (account.rawJson ?? {}) as Record<string, unknown>;
+  return raw.simulated === true || /sandbox/i.test(account.bankName);
+}
+
 export async function getPayVesselProvider(tenantId: string): Promise<PayVesselProvider | null> {
   const [provider] = await db
     .select()
@@ -94,7 +110,6 @@ export async function createReservedAccount(input: {
     .from(reservedAccounts)
     .where(eq(reservedAccounts.userId, input.user.id))
     .limit(1);
-  if (existing && existing.status === 'ACTIVE') return existing;
 
   if (input.user.kycStatus !== 'VERIFIED') {
     throw new ApiError(
@@ -105,13 +120,19 @@ export async function createReservedAccount(input: {
   }
 
   const provider = await getPayVesselProvider(input.tenant.id);
-  const liveConfigured =
-    !!provider &&
-    provider.status === 'ACTIVE' &&
-    !!provider.credentials.apiKey &&
-    !!provider.credentials.apiSecret;
+  const liveConfigured = isPayVesselLiveReady(provider);
+  const replacingSandbox =
+    Boolean(existing) && existing!.status === 'ACTIVE' && isSandboxReservedAccount(existing!);
 
-  const sandbox = input.forceSandbox || !liveConfigured || input.tenant.apiMode === 'SANDBOX';
+  // Keep an existing live account. A test account is replaced automatically
+  // once live PayVessel keys have been saved, even if the tenant-wide demo
+  // switch is still set to SANDBOX. Credentials decide whether money moves.
+  if (existing && existing.status === 'ACTIVE' && !(liveConfigured && replacingSandbox)) return existing;
+
+  const sandbox = Boolean(input.forceSandbox);
+  if (!sandbox && !liveConfigured) {
+    throw new Error('PayVessel live API keys are not connected for this tenant.');
+  }
 
   const [kyc] = await db
     .select()
@@ -128,26 +149,30 @@ export async function createReservedAccount(input: {
 
   if (sandbox) {
     const accountNumber = `9${String(Date.now()).slice(-9)}`;
+    const values = {
+      tenantId: input.tenant.id,
+      userId: input.user.id,
+      provider: 'PAYVESSEL',
+      bankName: '9PSB (Sandbox)',
+      bankCode: '120001',
+      accountNumber,
+      accountName: `${input.user.firstName} ${input.user.lastName}`.toUpperCase(),
+      accountType: 'STATIC',
+      trackingReference,
+      status: 'ACTIVE',
+      rawJson: {
+        simulated: true,
+        note: 'Sandbox reserved account. Add live PayVessel API keys to issue a real account.',
+      },
+    };
     const [saved] = await withTransaction(async (tx) =>
-      tx
-        .insert(reservedAccounts)
-        .values({
-          tenantId: input.tenant.id,
-          userId: input.user.id,
-          provider: 'PAYVESSEL',
-          bankName: '9PSB (Sandbox)',
-          bankCode: '120001',
-          accountNumber,
-          accountName: `${input.user.firstName} ${input.user.lastName}`.toUpperCase(),
-          accountType: 'STATIC',
-          trackingReference,
-          status: 'ACTIVE',
-          rawJson: {
-            simulated: true,
-            note: 'Sandbox reserved account. Add live PayVessel API keys and switch the tenant to LIVE mode to issue real accounts.',
-          },
-        })
-        .returning(),
+      existing
+        ? tx
+            .update(reservedAccounts)
+            .set({ ...values, updatedAt: new Date() })
+            .where(eq(reservedAccounts.id, existing.id))
+            .returning()
+        : tx.insert(reservedAccounts).values(values).returning(),
     );
     return saved;
   }
@@ -194,23 +219,27 @@ export async function createReservedAccount(input: {
     throw new ApiError(502, 'PayVessel did not return an account number', 'payvessel_error');
   }
 
+  const values = {
+    tenantId: input.tenant.id,
+    userId: input.user.id,
+    provider: 'PAYVESSEL',
+    bankName: bank.bankName,
+    bankCode: bankCodes[0] ?? '120001',
+    accountNumber: bank.accountNumber,
+    accountName: bank.accountName,
+    accountType: bank.account_type ?? accountType,
+    trackingReference: bank.trackingReference ?? trackingReference,
+    status: 'ACTIVE',
+    rawJson: payload as unknown as Record<string, unknown>,
+  };
   const [saved] = await withTransaction(async (tx) =>
-    tx
-      .insert(reservedAccounts)
-      .values({
-        tenantId: input.tenant.id,
-        userId: input.user.id,
-        provider: 'PAYVESSEL',
-        bankName: bank.bankName,
-        bankCode: bankCodes[0] ?? '120001',
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
-        accountType: bank.account_type ?? accountType,
-        trackingReference: bank.trackingReference ?? trackingReference,
-        status: 'ACTIVE',
-        rawJson: payload as unknown as Record<string, unknown>,
-      })
-      .returning(),
+    existing
+      ? tx
+          .update(reservedAccounts)
+          .set({ ...values, updatedAt: new Date() })
+          .where(eq(reservedAccounts.id, existing.id))
+          .returning()
+      : tx.insert(reservedAccounts).values(values).returning(),
   );
 
   return saved;
