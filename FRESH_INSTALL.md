@@ -151,6 +151,8 @@ Immediately after first login:
   returns `202` and rows move from `QUEUED` to `SENT`/`SIMULATED`.
 - **Admin in-app notification:** Admin → Notifications → In-app notification;
   it appears immediately in the customer bell.
+- **Product images:** Admin → Storefront → edit a deal → **Upload image**;
+  the photo should preview before saving and appear on the customer store.
 - **WhatsApp dedupe:** re-sending the same Meta webhook payload must create only
   one inbound and one outbound row.
 

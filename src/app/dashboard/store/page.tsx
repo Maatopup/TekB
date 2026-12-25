@@ -61,6 +61,7 @@ export default async function StorePage() {
           price: row.price,
           compareAtPrice: row.compareAtPrice,
           badge: row.badge,
+          imageUrl: row.imageUrl,
           planCode: row.planCode,
           requiresShipping: row.requiresShipping,
           variations: row.variationsJson ?? [],

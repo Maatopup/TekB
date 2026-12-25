@@ -20,6 +20,12 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **Storefront product images can be uploaded from the admin console.**
+  Admin → Storefront now accepts a PNG, JPG or WebP photo from the product
+  editor, previews it before saving, and can replace or remove it later. Images
+  are stored with the tenant assets, served through
+  `/api/storefront/images/<product-id>` with immutable caching, and shown on the
+  landing page, customer store and order confirmation. Maximum size is 4 MB.
 - **WhatsApp replies now send with credentials saved from the admin page.**
   The Phone number ID is stored in the provider configuration, but the sender
   previously looked for it only inside the encrypted credentials. Inbound

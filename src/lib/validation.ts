@@ -270,6 +270,18 @@ export const storefrontVariationSchema = z.object({
   options: z.array(z.string().trim().min(1).max(60)).min(1).max(20),
 });
 
+const storefrontImageUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (value) =>
+      value === '' ||
+      /^https?:\/\/\S+$/i.test(value) ||
+      /^\/api\/storefront\/images\/[A-Za-z0-9._~%-]+(?:\?v=\d+)?$/.test(value),
+    'Enter a valid image URL',
+  );
+
 export const storefrontItemSchema = z.object({
   title: z.string().trim().min(2).max(120),
   slug: z
@@ -283,7 +295,7 @@ export const storefrontItemSchema = z.object({
   price: z.coerce.number().int().min(0),
   compareAtPrice: z.coerce.number().int().min(0).optional(),
   badge: z.string().trim().max(30).optional().or(z.literal('')),
-  imageUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  imageUrl: storefrontImageUrlSchema.optional(),
   planCode: z.string().trim().max(60).optional().or(z.literal('')),
   requiresShipping: z.boolean().optional(),
   variations: z.array(storefrontVariationSchema).max(10).optional(),

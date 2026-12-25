@@ -61,7 +61,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Data / airtime**: network and plan pickers, validation, confirm sheet, live provider result.
 - **Electricity / cable**: the meter or smartcard is verified first and the registered customer name/address is shown before payment. A short-lived signed verification token makes the purchase API refuse unverified payments.
 - **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, can carry the buyer's business name, and print as a branded recharge card on A4 or merge several cards for a 58mm mini printer; each PIN is sold exactly once and revealed on the receipt.
-- **Store**: a two-column product page with curated deals, product variations and shipped products. Shipped orders collect a recipient phone, street address, city and Nigerian state at checkout, and the details are saved to the customer's profile for next time.
+- **Store**: a two-column product page with curated deals, product photos, variations and shipped products. Admins upload a PNG/JPG/WebP image in the product editor; the stored image is served from a cacheable `/api/storefront/images/...` route and appears on the landing page and customer store. Shipped orders collect a recipient phone, street address, city and Nigerian state at checkout, and the details are saved to the customer's profile for next time.
 - **Wallet**: reserved-account funding details, copyable account number, full ledger, transfers.
 - **Transactions**: filters, search, pagination and a printable receipt with token/PIN, provider status and refund notice.
 - **Referrals**: unique code/link, share buttons, statistics, commission rules and history.
@@ -79,7 +79,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic / sandbox, encrypted credentials, connection tests, health, and per-service priority/failover matrix. TekB Hub uses its documented Base64 `username:password` Authorization token; QuicklySIM uses standard HTTP Basic `email:password` and sends its `/api/user` connection check as POST.
 - Plans & billers: pricing, cost, margin, activation and archive.
 - PIN inventory: products, encrypted bulk upload, batches and low-stock alerts.
-- Storefront deals, categories, product variations, shipped order queue with delivery details, referral rules, support contacts, notification log + broadcasts.
+- Storefront deals, product photo uploads, categories, product variations, shipped order queue with delivery details, referral rules, support contacts, notification log + broadcasts.
 - Brand settings: name, colours (live CSS variables), contact details, SEO, feature toggles, fees, limits, airtime and recharge PIN discounts, maintenance mode, API mode.
 - Platform-only tenant management: create isolated brands, clone catalogue, issue first admin credentials.
 - Audit log of privileged actions.

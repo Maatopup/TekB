@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ImagePlus,
   MapPin,
   Package,
   Pencil,
@@ -10,6 +11,7 @@ import {
   Tags,
   Trash2,
   Truck,
+  Upload,
 } from 'lucide-react';
 import { api, ApiClientError, formatDateClient, formatNairaClient } from '@/lib/client';
 import { cn } from '@/lib/cn';
@@ -32,6 +34,7 @@ interface Item {
   price: number;
   compareAtPrice: number | null;
   badge: string | null;
+  imageUrl: string | null;
   planCode: string | null;
   requiresShipping: boolean;
   variations: StoreVariation[];
@@ -86,6 +89,11 @@ export function StorefrontClient() {
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [orderBusy, setOrderBusy] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -109,7 +117,22 @@ export function StorefrontClient() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(
+    () => () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    },
+    [],
+  );
+
   function open(item: Item | 'new') {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setImageFile(null);
+    setRemoveImage(false);
+    setImagePreview(item === 'new' ? null : item.imageUrl);
+    if (imageInputRef.current) imageInputRef.current.value = '';
     setEditing(item);
     setError(null);
     setNewCategory('');
@@ -130,6 +153,35 @@ export function StorefrontClient() {
       setRequiresShipping(item.requiresShipping);
       setVariations(item.variations.map((group) => ({ name: group.name, options: group.options.join(', ') })));
     }
+  }
+
+  function selectImage(file: File) {
+    setError(null);
+    if (file.type && !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('Product image must be a PNG, JPG or WebP file');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setError('Product image must be 4 MB or smaller');
+      return;
+    }
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    const preview = URL.createObjectURL(file);
+    previewUrlRef.current = preview;
+    setImageFile(file);
+    setImagePreview(preview);
+    setRemoveImage(false);
+  }
+
+  function clearImage() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setImageFile(null);
+    setImagePreview(null);
+    setRemoveImage(true);
+    if (imageInputRef.current) imageInputRef.current.value = '';
   }
 
   async function save() {
@@ -161,12 +213,35 @@ export function StorefrontClient() {
         requiresShipping,
         variations: cleanVariations,
       };
-      if (editing === 'new') {
-        await api('/api/admin/storefront', { method: 'POST', json: payload });
-      } else {
-        await api('/api/admin/storefront', { method: 'PATCH', json: { id: editing.id, ...payload } });
+      const saved = editing === 'new'
+        ? await api<{ item: { id: string } }>('/api/admin/storefront', { method: 'POST', json: payload })
+        : await api<{ item: { id: string } }>('/api/admin/storefront', { method: 'PATCH', json: { id: editing.id, ...payload } });
+
+      let imageError: string | null = null;
+      try {
+        if (imageFile) {
+          const upload = new FormData();
+          upload.append('id', saved.item.id);
+          upload.append('file', imageFile);
+          await api('/api/admin/storefront/image', { method: 'POST', body: upload });
+        } else if (removeImage) {
+          await api(`/api/admin/storefront/image?id=${encodeURIComponent(saved.item.id)}`, {
+            method: 'DELETE',
+          });
+        }
+      } catch (err) {
+        imageError = err instanceof ApiClientError ? err.message : 'Could not upload the image';
       }
-      toast({ title: 'Store item saved', tone: 'success' });
+
+      if (imageError) {
+        toast({
+          title: 'Product saved — image not updated',
+          description: imageError,
+          tone: 'error',
+        });
+      } else {
+        toast({ title: 'Store item saved', tone: 'success' });
+      }
       setEditing(null);
       void load();
     } catch (err) {
@@ -276,8 +351,12 @@ export function StorefrontClient() {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {items.map((item) => (
               <div key={item.id} className="card overflow-hidden">
-                <div className="relative flex h-20 items-center justify-center bg-gradient-to-br from-brand-50 to-accent/10">
-                  <ShoppingBag className="h-7 w-7 text-brand-400" />
+                <div className="relative flex h-20 items-center justify-center overflow-hidden bg-gradient-to-br from-brand-50 to-accent/10">
+                  {item.imageUrl ? (
+                    <img src={item.imageUrl} alt={item.title} className="h-full w-full object-cover" loading="lazy" />
+                  ) : (
+                    <ShoppingBag className="h-7 w-7 text-brand-400" />
+                  )}
                   {item.badge ? <span className="absolute left-2 top-2 badge badge-brand !text-[9px]">{item.badge}</span> : null}
                   <span className={cn('absolute right-2 top-2 badge !text-[9px]', item.isActive ? 'badge-success' : 'badge-neutral')}>{item.isActive ? 'live' : 'off'}</span>
                 </div>
@@ -384,6 +463,53 @@ export function StorefrontClient() {
         footer={<><Button variant="outline" onClick={() => setEditing(null)} disabled={busy}>Cancel</Button><Button onClick={save} loading={busy}>Save deal</Button></>}
       >
         <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-ink-500">Product image</p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-ink-300 bg-ink-50/60 p-3">
+              <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-ink-200">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Product preview" className="h-full w-full object-cover" />
+                ) : (
+                  <ImagePlus className="h-6 w-6 text-ink-300" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11.5px] font-semibold text-ink-800">
+                  {imagePreview ? 'Image ready' : 'Add a photo customers will see in the store'}
+                </p>
+                <p className="mt-0.5 text-[10px] leading-snug text-ink-500">
+                  PNG, JPG or WebP · up to 4 MB. Landscape photos work best.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) selectImage(file);
+                      event.target.value = '';
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => imageInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" /> {imagePreview ? 'Replace image' : 'Upload image'}
+                  </Button>
+                  {imagePreview ? (
+                    <Button type="button" variant="ghost" size="sm" onClick={clearImage}>
+                      <Trash2 className="h-3.5 w-3.5" /> Remove
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          </div>
+
           <Field label="Title" htmlFor="sf-title" className="sm:col-span-2"><Input id="sf-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="2GB data for ₦900" /></Field>
           <Field label="Description" htmlFor="sf-desc" className="sm:col-span-2"><Input id="sf-desc" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
 

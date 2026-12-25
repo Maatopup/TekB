@@ -24,6 +24,7 @@ export interface StoreItem {
   price: number;
   compareAtPrice: number | null;
   badge: string | null;
+  imageUrl: string | null;
   planCode: string | null;
   requiresShipping: boolean;
   variations: StoreVariation[];
@@ -199,7 +200,16 @@ export function StoreGrid({
           return (
             <div key={item.id} className="card group flex min-w-0 flex-col overflow-hidden">
               <div className="relative flex h-24 items-center justify-center overflow-hidden bg-gradient-to-br from-brand-50 via-white to-accent/10 sm:h-32">
-                <ShoppingBag className="h-9 w-9 text-brand-400 sm:h-10 sm:w-10" />
+                {item.imageUrl ? (
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <ShoppingBag className="h-9 w-9 text-brand-400 sm:h-10 sm:w-10" />
+                )}
                 {item.badge ? <span className="absolute left-2 top-2 badge badge-brand !text-[9px] sm:left-3 sm:top-3">{item.badge}</span> : null}
                 {discount > 0 ? <span className="absolute right-2 top-2 badge badge-success !text-[9px] sm:right-3 sm:top-3">-{discount}%</span> : null}
               </div>
@@ -251,7 +261,15 @@ export function StoreGrid({
         {selected ? (
           <div className="space-y-3">
             <div className="flex items-center gap-2 rounded-xl bg-brand-50 p-3">
-              <Sparkles className="h-4 w-4 shrink-0 text-brand-700" />
+              {selected.imageUrl ? (
+                <img
+                  src={selected.imageUrl}
+                  alt={selected.title}
+                  className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-brand-100"
+                />
+              ) : (
+                <Sparkles className="h-4 w-4 shrink-0 text-brand-700" />
+              )}
               <div className="min-w-0">
                 <p className="truncate text-[12.5px] font-bold text-ink-900">{selected.title}</p>
                 <p className="line-clamp-2 text-[10.5px] text-ink-500">{selected.description}</p>
