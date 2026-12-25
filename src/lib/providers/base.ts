@@ -342,6 +342,14 @@ export function buildRequestBody(
 
   const accountNumber = request.transaction.recipient;
   const rawNetwork = request.transaction.network ?? '';
+  const rawPlan = request.transaction.providerProductCode ?? request.transaction.planCode ?? '';
+  // QuicklySIM documents data_plan as an integer. Most providers accept a
+  // numeric string, but send a JSON number when the preset asks for it so a
+  // strict validator cannot reject an otherwise valid plan ID.
+  const plan =
+    config.planIdAsNumber && rawPlan !== '' && Number.isFinite(Number(rawPlan))
+      ? Number(rawPlan)
+      : rawPlan;
   // Some providers (Maatopup included) identify networks by a numeric ID that
   // is only visible in the provider dashboard. Admins can map it below; the
   // network name is the fallback so unmapped tenants still fail loudly at the
@@ -357,8 +365,8 @@ export function buildRequestBody(
     meterNumber: accountNumber,
     smartcardNumber: accountNumber,
     amount: amountValue,
-    plan: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
-    planCode: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
+    plan,
+    planCode: plan,
     biller: request.transaction.providerBillerCode ?? request.transaction.billerCode ?? '',
     meterType: request.transaction.meterType ?? '',
     reference: request.transaction.reference,

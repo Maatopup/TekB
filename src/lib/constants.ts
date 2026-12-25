@@ -208,8 +208,8 @@ export const PROVIDER_PRESETS = [
     name: 'TekB Hub',
     docsUrl: 'https://tekbhub.com/user/api-docs',
     kind: 'VTU',
-    authType: 'basic-token' as const,
-    description: 'TekB Hub VTU API — data, airtime, bills and PINs.',
+    authType: 'session-token' as const,
+    description: 'TekB Hub VTU API — POST /api/user with Basic username:password, then Authorization: Token {AccessToken}.',
   },
   {
     adapterKey: 'maatopup',
@@ -224,8 +224,8 @@ export const PROVIDER_PRESETS = [
     name: 'QuicklySIM',
     docsUrl: 'https://quicklysim.com/user/api-docs',
     kind: 'VTU',
-    authType: 'basic' as const,
-    description: 'QuicklySIM SIM automation API for data and airtime, authenticated with the dashboard email and password.',
+    authType: 'session-token' as const,
+    description: 'QuicklySIM API — POST /api/user with Basic email:password, then Authorization: Token {AccessToken} for data and airtime.',
   },
   {
     adapterKey: 'payvessel',

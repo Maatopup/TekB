@@ -416,9 +416,22 @@ export const providers = sqliteTable(
 
 export type ProviderConfig = {
   timeoutMs?: number;
-  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'auto' | 'none';
+  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'session-token' | 'auto' | 'none';
   /** Optional prefix for basic auth, e.g. "Basic". Defaults to Basic/basic-token. */
   basicAuthPrefix?: string;
+  /** POST here with Basic username:password to receive a short-lived AccessToken. */
+  tokenEndpoint?: string;
+  tokenMethod?: 'POST' | 'GET';
+  /** Prefix on the credential exchange, e.g. "Basic" (default). */
+  tokenAuthPrefix?: string;
+  /** Prefix on the purchase call, e.g. "Token" (default) or "Bearer". */
+  tokenHeaderPrefix?: string;
+  /** JSON field holding the access token (default AccessToken). */
+  tokenField?: string;
+  /** Force a refresh interval instead of trusting expires_in. */
+  tokenTtlSeconds?: number;
+  /** Send data-plan IDs as JSON numbers rather than strings. */
+  planIdAsNumber?: boolean;
   authHeader?: string;
   apiKeyHeader?: string;
   apiSecretHeader?: string;

@@ -131,12 +131,21 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
     case 'quicklysim':
       return {
         baseUrl: 'https://quicklysim.com',
-        // QuicklySIM's API lives directly under /api (not /api/v1). Its API
-        // credentials are the dashboard account email and password, sent as
-        // standard HTTP Basic. The /api/user check is a POST endpoint; using
-        // GET against it returns the misleading 403 "Invalid authorization
-        // format" even when the saved credentials are correct.
-        authType: 'basic',
+        // Published QuicklySIM flow:
+        //   1. POST /api/user with `Authorization: Basic base64(email:password)`
+        //   2. Read the short-lived `AccessToken` from the JSON response
+        //   3. Send `Authorization: Token {AccessToken}` on /api/data etc.
+        // Sending Basic to /api/data is rejected even when the password is
+        // correct, which is what made purchases fail after a green test.
+        authType: 'session-token',
+        tokenEndpoint: '/api/user',
+        tokenMethod: 'POST',
+        tokenAuthPrefix: 'Basic',
+        tokenHeaderPrefix: 'Token',
+        tokenField: 'AccessToken',
+        // The docs say the token lasts 30 minutes even though the example
+        // response shows expires_in: 60. Refresh before the shorter window.
+        tokenTtlSeconds: 1500,
         timeoutMs: 20000,
         endpoints: {
           DATA: '/api/data',
@@ -145,23 +154,71 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
         statusEndpoint: '',
         testEndpoint: '/api/user',
         testMethod: 'POST',
-        mappings: { ...commonMappings },
+        planIdAsNumber: true,
+        mappings: {
+          ...commonMappings,
+          requestByService: {
+            DATA: {
+              phone: 'phone',
+              plan: 'data_plan',
+              reference: 'request-id',
+            },
+            AIRTIME: {
+              network: 'network',
+              phone: 'phone',
+              amount: 'amount',
+              reference: 'request-id',
+            },
+          },
+        },
         amountUnit: 'naira',
       };
     case 'tekbhub':
     default:
       return {
         baseUrl: 'https://tekbhub.com',
-        // TekB Hub authenticates every request with the Base64-encoded
-        // `username:password` string in the Authorization header. The value is
-        // sent verbatim (no Bearer/Basic prefix), exactly as documented.
-        authType: 'basic-token',
+        // Published TekB Hub flow (API Reference → Authentication):
+        //   POST https://tekbhub.com/api/user
+        //   Authorization: Basic base64(username:password)
+        // The response contains an AccessToken which must be used for the
+        // actual purchase calls. The old config sent the Base64 credential
+        // itself on every request, so /api/data answered 401.
+        authType: 'session-token',
+        tokenEndpoint: '/api/user',
+        tokenMethod: 'POST',
+        tokenAuthPrefix: 'Basic',
+        tokenHeaderPrefix: 'Token',
+        tokenField: 'AccessToken',
+        tokenTtlSeconds: 1500,
         timeoutMs: 20000,
-        endpoints: { ...commonEndpoints },
+        endpoints: {
+          ...commonEndpoints,
+          // TekB Hub and QuicklySIM expose the same documented API layout for
+          // data/airtime; the /api/v1 paths were guesses and returned 404.
+          DATA: '/api/data',
+          AIRTIME: '/api/topup',
+        },
         verifyEndpoint: '/api/v1/verify-customer',
         statusEndpoint: '/api/v1/transactions/{reference}',
-        testEndpoint: '/',
-        mappings: { ...commonMappings },
+        testEndpoint: '/api/user',
+        testMethod: 'POST',
+        planIdAsNumber: true,
+        mappings: {
+          ...commonMappings,
+          requestByService: {
+            DATA: {
+              phone: 'phone',
+              plan: 'data_plan',
+              reference: 'request-id',
+            },
+            AIRTIME: {
+              network: 'network',
+              phone: 'phone',
+              amount: 'amount',
+              reference: 'request-id',
+            },
+          },
+        },
         amountUnit: 'naira',
       };
   }
@@ -169,8 +226,8 @@ export function defaultProviderConfig(adapterKey: string): ProviderConfig {
 
 export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; label: string; hint?: string }>> = {
   tekbhub: [
-    { key: 'username', label: 'API username', hint: 'Found in your TekB Hub dashboard → API credentials' },
-    { key: 'password', label: 'API password', hint: 'Combined with the username and Base64-encoded as the Authorization token' },
+    { key: 'username', label: 'API username', hint: 'TekB Hub dashboard → API credentials. Sent with the password as Basic Base64(username:password).' },
+    { key: 'password', label: 'API password', hint: 'Exchanged at POST /api/user for an AccessToken used by purchases.' },
   ],
   maatopup: [
     {
@@ -181,7 +238,7 @@ export const PROVIDER_CREDENTIAL_FIELDS: Record<string, Array<{ key: string; lab
   ],
   quicklysim: [
     { key: 'email', label: 'Account email', hint: 'The email address on your QuicklySIM dashboard account' },
-    { key: 'password', label: 'Password', hint: 'Sent with the email as Basic Base64(email:password) authorization' },
+    { key: 'password', label: 'Password', hint: 'Exchanged at POST /api/user for an AccessToken used by purchases.' },
   ],
   generic: [
     { key: 'token', label: 'Token / API key' },

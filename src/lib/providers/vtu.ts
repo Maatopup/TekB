@@ -19,6 +19,7 @@ import {
   postJson,
   resolveUrl,
 } from './base';
+import { getProviderSessionToken, requestWithProviderAuth } from './session-auth';
 
 /**
  * Config-driven adapter used by the TekBHub, Maatopup and QuicklySIM presets
@@ -90,11 +91,31 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
         errorCode: 'endpoint_missing',
       };
     }
-    const headers = buildAuthHeaders(credentials, config);
     const body = buildRequestBody(request, config);
-    const result = await postJson(url, body, headers, timeoutMs);
+    const auth = await requestWithProviderAuth(provider, credentials, config, {
+      url,
+      method: 'POST',
+      body,
+      timeoutMs,
+    });
     const mappings = (config.mappings ?? {}) as ProviderMappings;
 
+    if (!auth.response) {
+      // A rejected dashboard login can never succeed on retry, so fail
+      // definitively and let the wallet be refunded instead of leaving the
+      // customer's order hanging in UNKNOWN.
+      const rejected = auth.authStatus === 401 || auth.authStatus === 403;
+      return {
+        outcome: rejected ? 'FAILED' : 'UNKNOWN',
+        message: `${auth.authError ?? 'Provider authentication failed'}. Open Admin → Providers → Configure, save the dashboard login details and test the connection.`,
+        httpStatus: auth.authStatus ?? 0,
+        latencyMs: auth.authLatencyMs ?? 0,
+        definitive: rejected,
+        errorCode: 'provider_auth_failed',
+        raw: { error: auth.authError },
+      };
+    }
+    const result = auth.response;
     if (result.error) {
       return {
         outcome: 'UNKNOWN',
@@ -120,7 +141,6 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const verifyPath = perService[request.service] ?? (config.verifyEndpoint as string) ?? '/api/v1/verify';
     const base = (provider.baseUrl ?? '').replace(/\/$/, '');
     const url = /^https?:\/\//i.test(verifyPath) ? verifyPath : `${base}${verifyPath}`;
-    const headers = buildAuthHeaders(credentials, config);
     const mappings = (config.mappings ?? {}) as ProviderMappings;
 
     const canonical = {
@@ -155,7 +175,20 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       body.meter_type ??= canonical.meterType;
     }
 
-    const response = await postJson(url, body, headers, timeoutMs);
+    const auth = await requestWithProviderAuth(provider, credentials, config, {
+      url,
+      method: 'POST',
+      body,
+      timeoutMs,
+    });
+    if (!auth.response) {
+      return {
+        success: false,
+        message: auth.authError ?? 'Provider authentication failed',
+        raw: { error: auth.authError },
+      };
+    }
+    const response = auth.response;
     if (response.error) {
       return { success: false, message: response.error, raw: { error: response.error } };
     }
@@ -205,14 +238,17 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
 
     const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
     const authType = (config.authType as string | undefined) ?? 'bearer';
-    const usesBasicAuth = authType === 'basic' || authType === 'basic-token';
+    const usesBasicAuth =
+      authType === 'basic' || authType === 'basic-token' || authType === 'session-token';
     const canUseBasic = Boolean((credentials.username || credentials.email) && credentials.password);
     const usesAutoAuth = authType === 'auto';
-    const hasCredentials = usesBasicAuth
-      ? Boolean(credentials.username || credentials.email || credentials.password || token)
-      : usesAutoAuth
-        ? Boolean(token || canUseBasic)
-        : Boolean(token);
+    const hasCredentials = authType === 'session-token'
+      ? canUseBasic
+      : usesBasicAuth
+        ? Boolean(credentials.username || credentials.email || credentials.password || token)
+        : usesAutoAuth
+          ? Boolean(token || canUseBasic)
+          : Boolean(token);
     if (authType !== 'none' && !hasCredentials) {
       return {
         ok: false,
@@ -220,6 +256,31 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
           ? 'Add the provider login details first, then run the connection test.'
           : 'Add the provider API key first, then run the connection test.',
         latencyMs: 0,
+      };
+    }
+
+    // Session-token providers have no useful API-key check: the documented
+    // authentication step *is* POST /api/user with Basic email:password. A
+    // successful exchange proves the exact credentials used by purchases.
+    if (authType === 'session-token') {
+      const session = await getProviderSessionToken(provider, credentials, config, {
+        force: true,
+        timeoutMs: 10_000,
+      });
+      if (!session.token) {
+        return {
+          ok: false,
+          message: session.error ?? 'The provider did not issue an access token.',
+          latencyMs: session.latencyMs,
+        };
+      }
+      return {
+        ok: true,
+        verified: true,
+        message: `Dashboard login accepted and an access token was issued${
+          session.balance ? ` (balance ₦${session.balance})` : ''
+        }. Purchases will use Authorization: ${String(config.tokenHeaderPrefix ?? 'Token')} {AccessToken}.`,
+        latencyMs: session.latencyMs,
       };
     }
 

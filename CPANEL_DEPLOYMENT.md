@@ -20,6 +20,18 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **TekB Hub and QuicklySIM now authenticate exactly as documented.** Both
+  vendors require a two-step login: `POST /api/user` with
+  `Authorization: Basic base64(email:password)` (TekB Hub uses the dashboard
+  username), then `Authorization: Token {AccessToken}` from the JSON response on
+  `/api/data` and `/api/topup`. The previous build sent the Basic credential to
+  the purchase endpoint, so a successful connection test was followed by
+  `401 Invalid authorization format` on real orders. The access token is cached
+  for 25 minutes, refreshed automatically, and retried once on a 401. Data
+  purchases also send the documented `data_plan` number and `request-id`.
+  Existing providers are upgraded by migration `0014`, so no manual re-entry is
+  needed after deployment; **Test** should now report the issued token and
+  balance.
 - **WhatsApp outbound testing and exact Meta errors.** The read-only
   **Test Meta connection** result now says it only proves read access. A new
   **Send test message** button calls Meta's `/messages` endpoint and shows the

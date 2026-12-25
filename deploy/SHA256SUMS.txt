@@ -1,2 +1,2 @@
-07209e3378793c99b34be2d8873054a5e5fd31e1686b1b566a21a310a02a2fbb  deploy/tekb-fresh-install.zip
-6b620e2ea0771babd61251a0687d0c4b8befb52a8e09d0c38da7a46d28ba2bc0  deploy/tekb-update-existing-site.zip
+232802cdfaa57a421db711e8e936219a8f02428ef657d5967888510605e7757a  deploy/tekb-fresh-install.zip
+1d33fea0da0059c0d8330c1f4d72853c6455c4c3677f74728d6645ef96a6cf5b  deploy/tekb-update-existing-site.zip

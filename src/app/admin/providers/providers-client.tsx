@@ -889,14 +889,16 @@ export function ProvidersClient() {
             <div className="rounded-xl border border-ink-200 bg-ink-50/50 p-3">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Connection test</p>
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
-                The test must call an authenticated balance or status endpoint. A homepage URL only
-                proves the domain is online and cannot validate your credentials.
+                The test must call an authenticated balance, status or sign-in endpoint. A homepage
+                URL only proves the domain is online. TekB Hub and QuicklySIM sign in at
+                <code className="mx-1">POST /api/user</code> and only pass when an AccessToken is
+                returned.
               </p>
               <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_110px]">
                 <Field
-                  label="Authenticated test endpoint"
+                  label="Authenticated test / sign-in endpoint"
                   htmlFor="e-test-endpoint"
-                  hint="Path or full URL, e.g. /api/v1/balance"
+                  hint="Path or full URL, e.g. /api/user or /api/v1/balance"
                 >
                   <Input
                     id="e-test-endpoint"
