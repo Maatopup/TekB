@@ -81,7 +81,19 @@ async function reply(tenant: Tenant, waId: string, body: string) {
       body,
       status: result.simulated ? 'SIMULATED' : result.ok ? 'SENT' : 'FAILED',
       messageId: result.messageId ?? null,
-      payloadJson: result.error ? { error: result.error } : null,
+      payloadJson: result.error
+        ? {
+            error: result.error,
+            errorHint: result.errorHint,
+            errorTitle: result.errorTitle,
+            errorDetail: result.errorDetail,
+            errorCode: result.errorCode,
+            errorSubcode: result.errorSubcode,
+            errorType: result.errorType,
+            traceId: result.traceId,
+            httpStatus: result.httpStatus,
+          }
+        : null,
     }),
   );
 }

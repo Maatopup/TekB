@@ -20,6 +20,14 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **WhatsApp outbound testing and exact Meta errors.** The read-only
+  **Test Meta connection** result now says it only proves read access. A new
+  **Send test message** button calls Meta's `/messages` endpoint and shows the
+  real HTTP status, Meta error code/subcode/type and `fbtrace_id`, with a fix
+  hint. Common `Authorization Error` (code 190) means the token is expired or
+  lacks `whatsapp_business_messaging`; generate a System User token with the
+  messaging and management scopes and assign it to the WABA and phone number.
+  Recent WhatsApp messages now retain the same error details.
 - **Provider connection tests no longer show a false green tick.** A homepage
   request only proves DNS/TLS, so the provider test now returns
   **Credentials not verified** unless an authenticated balance/status endpoint

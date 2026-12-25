@@ -40,7 +40,15 @@ interface Config {
     direction: string;
     body: string;
     status: string;
-    payloadJson?: { error?: string } | null;
+    payloadJson?: {
+      error?: string;
+      errorHint?: string;
+      errorCode?: number;
+      errorSubcode?: number;
+      errorType?: string;
+      traceId?: string;
+      httpStatus?: number;
+    } | null;
     createdAt: string;
   }>;
 }
@@ -55,6 +63,9 @@ export function WhatsappClient() {
   const [saved, setSaved] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string; detail?: string } | null>(null);
+  const [sendPhone, setSendPhone] = useState('');
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendResult, setSendResult] = useState<{ ok: boolean; message: string; detail?: string; hint?: string } | null>(null);
   const [form, setForm] = useState({ enabled: false, phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '', appSecret: '', welcome: '' });
   const [contactForm, setContactForm] = useState({ whatsappNumber: '', supportPhone: '', supportEmail: '', supportHours: '' });
   const [contactBusy, setContactBusy] = useState(false);
@@ -77,6 +88,7 @@ export function WhatsappClient() {
       }));
       setContactForm({ ...res.contact });
       setSimPhone((current) => current || res.admin.phone);
+      setSendPhone((current) => current || res.admin.phone);
     } catch (err) {
       toast({ title: 'Could not load WhatsApp settings', description: err instanceof ApiClientError ? err.message : undefined, tone: 'error' });
     } finally {
@@ -124,8 +136,8 @@ export function WhatsappClient() {
       }>('/api/admin/whatsapp/test', { method: 'POST' });
       setTestResult({
         ok: true,
-        message: 'Meta accepted these credentials.',
-        detail: [res.verifiedName, res.displayPhoneNumber].filter(Boolean).join(' · ') || res.webhookUrl,
+        message: 'Meta read access accepted.',
+        detail: `${[res.verifiedName, res.displayPhoneNumber].filter(Boolean).join(' · ') || res.webhookUrl} — this proves the token can read the number, not that it has send permission. Use Send test message below.`,
       });
     } catch (err) {
       setTestResult({
@@ -134,6 +146,58 @@ export function WhatsappClient() {
       });
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function sendTestMessage() {
+    setSendBusy(true);
+    setSendResult(null);
+    try {
+      const res = await api<{
+        result: {
+          ok: boolean;
+          messageId?: string;
+          error?: string;
+          errorHint?: string;
+          errorTitle?: string;
+          errorDetail?: string;
+          errorCode?: number;
+          errorSubcode?: number;
+          errorType?: string;
+          traceId?: string;
+          httpStatus?: number;
+        };
+        to: string;
+      }>('/api/admin/whatsapp/test-send', { method: 'POST', json: { phone: sendPhone } });
+      if (res.result.ok) {
+        setSendResult({
+          ok: true,
+          message: 'Meta accepted the test message.',
+          detail: `Sent to +${res.to}${res.result.messageId ? ` · ${res.result.messageId}` : ''}`,
+        });
+      } else {
+        const meta = [
+          res.result.httpStatus ? `HTTP ${res.result.httpStatus}` : null,
+          res.result.errorCode ? `code ${res.result.errorCode}` : null,
+          res.result.errorSubcode ? `subcode ${res.result.errorSubcode}` : null,
+          res.result.errorType ?? null,
+          res.result.traceId ? `trace ${res.result.traceId}` : null,
+        ].filter(Boolean).join(' · ');
+        setSendResult({
+          ok: false,
+          message: res.result.error ?? 'Meta rejected the test message.',
+          detail: [res.result.errorTitle, res.result.errorDetail, meta].filter(Boolean).join(' — '),
+          hint: res.result.errorHint,
+        });
+      }
+      void load();
+    } catch (err) {
+      setSendResult({
+        ok: false,
+        message: err instanceof ApiClientError ? err.message : 'Could not send the test message.',
+      });
+    } finally {
+      setSendBusy(false);
     }
   }
 
@@ -230,13 +294,40 @@ export function WhatsappClient() {
             </div>
           ) : null}
 
+          <div className="mt-3 rounded-xl border border-ink-200 p-3">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Send a real test message</p>
+            <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
+              Calls Meta&apos;s <span className="font-mono">/messages</span> endpoint with the saved token. This is the
+              only check that proves the token has <span className="font-mono">whatsapp_business_messaging</span>{' '}
+              permission. A standard conversation charge may apply.
+            </p>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <Input
+                value={sendPhone}
+                onChange={(event) => setSendPhone(event.target.value)}
+                placeholder="08031234567"
+                aria-label="Phone number for the WhatsApp test message"
+              />
+              <Button type="button" variant="outline" onClick={sendTestMessage} loading={sendBusy} className="shrink-0">
+                <Send className="h-3.5 w-3.5" /> Send test message
+              </Button>
+            </div>
+            {sendResult ? (
+              <div className={cn('mt-2 rounded-lg border p-2.5 text-[10.5px]', sendResult.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-800')}>
+                <p className="font-bold">{sendResult.message}</p>
+                {sendResult.detail ? <p className="mt-0.5 break-all opacity-80">{sendResult.detail}</p> : null}
+                {sendResult.hint ? <p className="mt-1 font-semibold">{sendResult.hint}</p> : null}
+              </div>
+            ) : null}
+          </div>
+
           <div className="mt-3 rounded-xl border border-ink-200 bg-ink-50 p-3">
             <p className="text-[9.5px] font-bold uppercase tracking-wider text-ink-400">Meta setup checklist</p>
             <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[10.5px] leading-relaxed text-ink-600">
               <li>Paste the webhook URL above into Meta → WhatsApp → Configuration, with the same verify token.</li>
               <li>Subscribe the app to the <span className="font-mono">messages</span> field so incoming chats reach this bot.</li>
               <li>Enter the Phone number ID, permanent access token and app secret from Meta, then save.</li>
-              <li>Press <span className="font-semibold">Test Meta connection</span> to validate the token and Phone number ID. It checks read access only; watch <span className="font-semibold">Recent messages</span> after sending the bot a chat to confirm replies are delivered.</li>
+              <li>Press <span className="font-semibold">Test Meta connection</span> to confirm the token can read the phone number, then <span className="font-semibold">Send test message</span> to prove outbound permission.</li>
             </ol>
           </div>
         </div>
@@ -372,7 +463,23 @@ export function WhatsappClient() {
                   </div>
                   <p className="mt-1 line-clamp-2 text-[10.5px] text-ink-600">{message.body}</p>
                   {message.status === 'FAILED' && message.payloadJson?.error ? (
-                    <p className="mt-0.5 line-clamp-2 text-[9px] font-semibold text-rose-600">{message.payloadJson.error}</p>
+                    <div className="mt-0.5">
+                      <p className="line-clamp-2 text-[9px] font-semibold text-rose-600">{message.payloadJson.error}</p>
+                      {message.payloadJson.errorHint ? (
+                        <p className="text-[8.5px] font-semibold text-rose-600">{message.payloadJson.errorHint}</p>
+                      ) : null}
+                      {message.payloadJson.errorCode || message.payloadJson.httpStatus ? (
+                        <p className="text-[8.5px] text-rose-500">
+                          {[
+                            message.payloadJson.httpStatus ? `HTTP ${message.payloadJson.httpStatus}` : null,
+                            message.payloadJson.errorCode ? `code ${message.payloadJson.errorCode}` : null,
+                            message.payloadJson.errorSubcode ? `subcode ${message.payloadJson.errorSubcode}` : null,
+                            message.payloadJson.errorType ?? null,
+                            message.payloadJson.traceId ? `trace ${message.payloadJson.traceId}` : null,
+                          ].filter(Boolean).join(' · ')}
+                        </p>
+                      ) : null}
+                    </div>
                   ) : null}
                   <p className="text-[9px] text-ink-400">{message.waId}</p>
                 </div>

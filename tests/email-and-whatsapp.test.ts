@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { emailVerificationTokens, whatsappMessages } from '../src/db/schema';
 import { hashEmailVerificationToken } from '../src/lib/services/email-verification';
-import { resolveWhatsappPhoneNumberId } from '../src/lib/messaging';
+import {
+  normalizeWhatsappAccessToken,
+  resolveWhatsappPhoneNumberId,
+  whatsappErrorHint,
+} from '../src/lib/messaging';
 
 test('WhatsApp inbound message ids have a tenant-scoped unique guard', () => {
   const indexes = getTableConfig(whatsappMessages).indexes;
@@ -43,4 +47,22 @@ test('WhatsApp sending resolves the phone number id saved in provider config', (
     'legacy-id',
   );
   assert.equal(resolveWhatsappPhoneNumberId({}, {}), '');
+});
+
+test('WhatsApp access tokens are normalised before a Meta request', () => {
+  assert.equal(normalizeWhatsappAccessToken('  EAAG123  '), 'EAAG123');
+  assert.equal(normalizeWhatsappAccessToken('Bearer EAAG123'), 'EAAG123');
+  assert.equal(normalizeWhatsappAccessToken('bearer   EAAG123'), 'EAAG123');
+  assert.equal(normalizeWhatsappAccessToken('"EAAG123"'), 'EAAG123');
+  assert.equal(normalizeWhatsappAccessToken(null), '');
+});
+
+test('Meta authorization errors produce an actionable token hint', () => {
+  const hint = whatsappErrorHint({ errorCode: 190, error: 'Authorization Error', httpStatus: 401 });
+  assert.match(hint ?? '', /whatsapp_business_messaging/);
+  assert.match(hint ?? '', /System User token/);
+  assert.match(
+    whatsappErrorHint({ errorCode: 131030, error: 'Recipient not allowed' }) ?? '',
+    /allow list/,
+  );
 });
