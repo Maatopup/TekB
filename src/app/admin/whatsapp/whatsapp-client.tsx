@@ -34,7 +34,15 @@ interface Config {
   };
   admin: { name: string; phone: string; walletBalance: number };
   sessions: Array<{ id: string; waId: string; userId: string | null; state: string; lastMessageAt: string | null }>;
-  messages: Array<{ id: string; waId: string; direction: string; body: string; status: string; createdAt: string }>;
+  messages: Array<{
+    id: string;
+    waId: string;
+    direction: string;
+    body: string;
+    status: string;
+    payloadJson?: { error?: string } | null;
+    createdAt: string;
+  }>;
 }
 
 interface SimMessage { direction: 'INBOUND' | 'OUTBOUND'; body: string }
@@ -228,7 +236,7 @@ export function WhatsappClient() {
               <li>Paste the webhook URL above into Meta → WhatsApp → Configuration, with the same verify token.</li>
               <li>Subscribe the app to the <span className="font-mono">messages</span> field so incoming chats reach this bot.</li>
               <li>Enter the Phone number ID, permanent access token and app secret from Meta, then save.</li>
-              <li>Press <span className="font-semibold">Test Meta connection</span>; a green result means the bot can send replies.</li>
+              <li>Press <span className="font-semibold">Test Meta connection</span> to validate the token and Phone number ID. It checks read access only; watch <span className="font-semibold">Recent messages</span> after sending the bot a chat to confirm replies are delivered.</li>
             </ol>
           </div>
         </div>
@@ -357,9 +365,15 @@ export function WhatsappClient() {
                 <div key={message.id} className="px-4 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className={cn('badge !px-1.5 !py-0 !text-[8.5px]', message.direction === 'INBOUND' ? 'badge-brand' : 'badge-neutral')}>{message.direction.toLowerCase()}</span>
-                    <span className="text-[9px] text-ink-400">{formatDateTime(message.createdAt)}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={cn('badge !px-1.5 !py-0 !text-[8.5px]', message.status === 'FAILED' ? 'badge-danger' : message.status === 'SENT' ? 'badge-success' : 'badge-warning')}>{message.status.toLowerCase()}</span>
+                      <span className="text-[9px] text-ink-400">{formatDateTime(message.createdAt)}</span>
+                    </div>
                   </div>
                   <p className="mt-1 line-clamp-2 text-[10.5px] text-ink-600">{message.body}</p>
+                  {message.status === 'FAILED' && message.payloadJson?.error ? (
+                    <p className="mt-0.5 line-clamp-2 text-[9px] font-semibold text-rose-600">{message.payloadJson.error}</p>
+                  ) : null}
                   <p className="text-[9px] text-ink-400">{message.waId}</p>
                 </div>
               ))}

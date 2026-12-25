@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { emailVerificationTokens, whatsappMessages } from '../src/db/schema';
 import { hashEmailVerificationToken } from '../src/lib/services/email-verification';
+import { resolveWhatsappPhoneNumberId } from '../src/lib/messaging';
 
 test('WhatsApp inbound message ids have a tenant-scoped unique guard', () => {
   const indexes = getTableConfig(whatsappMessages).indexes;
@@ -30,4 +31,16 @@ test('migration 0013 adds the WhatsApp guard and email token table', () => {
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_messages_message_uq/);
   assert.match(sql, /CREATE TABLE IF NOT EXISTS email_verification_tokens/);
   assert.match(sql, /GROUP BY tenant_id, message_id/);
+});
+
+test('WhatsApp sending resolves the phone number id saved in provider config', () => {
+  assert.equal(
+    resolveWhatsappPhoneNumberId({ phoneNumberId: '1457501307452279' }, { accessToken: 'token' }),
+    '1457501307452279',
+  );
+  assert.equal(
+    resolveWhatsappPhoneNumberId({ phoneNumberId: '  ' }, { phoneNumberId: 'legacy-id' }),
+    'legacy-id',
+  );
+  assert.equal(resolveWhatsappPhoneNumberId({}, {}), '');
 });

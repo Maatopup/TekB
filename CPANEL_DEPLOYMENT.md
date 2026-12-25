@@ -20,6 +20,13 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **WhatsApp replies now send with credentials saved from the admin page.**
+  The Phone number ID is stored in the provider configuration, but the sender
+  previously looked for it only inside the encrypted credentials. Inbound
+  messages were accepted, then every reply failed with
+  “WhatsApp Cloud API is not connected”. The sender now resolves the ID from
+  either location, and Admin → WhatsApp shows the delivery status and Meta error
+  for each recent message.
 - **Purchases are checked before the wallet is debited.** Admin → Providers now
   opens with a **Purchase readiness** panel and, when a provider needs numeric
   network IDs, an amber **Network IDs missing** bar plus an **Add network IDs**

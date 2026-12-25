@@ -12,6 +12,20 @@ export interface WhatsappCredentials {
   appSecret?: string;
 }
 
+/**
+ * The Phone number ID is non-secret and is saved in provider `configJson`,
+ * while older rows may still carry it inside the encrypted credential blob.
+ * Always resolve both so sending never looks unconfigured after a save.
+ */
+export function resolveWhatsappPhoneNumberId(
+  config: Record<string, unknown> | null | undefined,
+  credentials: WhatsappCredentials | null | undefined,
+): string {
+  const fromConfig = String(config?.phoneNumberId ?? '').trim();
+  if (fromConfig) return fromConfig;
+  return String(credentials?.phoneNumberId ?? '').trim();
+}
+
 export async function getWhatsappProvider(tenantId: string) {
   const [provider] = await db
     .select()
@@ -26,7 +40,12 @@ export async function getWhatsappProvider(tenantId: string) {
     .limit(1);
   if (!provider) return null;
   const credentials = decryptJson<WhatsappCredentials>(provider.credentialsEncrypted, {});
-  return { provider, credentials };
+  // Admin → WhatsApp saves the Phone number ID in `configJson` (it is not a
+  // secret), while older rows may have it inside the encrypted credentials.
+  // Sending is driven by the provider config, so resolve both before returning.
+  const config = (provider.configJson ?? {}) as Record<string, unknown>;
+  const phoneNumberId = resolveWhatsappPhoneNumberId(config, credentials);
+  return { provider, credentials: { ...credentials, phoneNumberId }, config };
 }
 
 /**
@@ -48,7 +67,8 @@ export async function sendWhatsappText(
   if (!config || config.provider.status !== 'ACTIVE') {
     return { ok: true, simulated: true, messageId: `sim-${crypto.randomUUID()}` };
   }
-  if (!creds?.accessToken?.trim() || !creds?.phoneNumberId?.trim()) {
+  const phoneNumberId = creds?.phoneNumberId?.trim();
+  if (!creds?.accessToken?.trim() || !phoneNumberId) {
     return {
       ok: false,
       simulated: false,
@@ -57,7 +77,7 @@ export async function sendWhatsappText(
     };
   }
 
-  const url = `${env.whatsapp.graphUrl}/${env.whatsapp.apiVersion}/${creds.phoneNumberId}/messages`;
+  const url = `${env.whatsapp.graphUrl}/${env.whatsapp.apiVersion}/${encodeURIComponent(phoneNumberId)}/messages`;
   try {
     const response = await fetch(url, {
       method: 'POST',
