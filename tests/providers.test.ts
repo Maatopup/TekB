@@ -385,8 +385,11 @@ test('a homepage connection test never claims the API key was accepted', async (
   const adapter = getAdapter('tekbhub');
   assert.ok(adapter);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  let called = false;
+  globalThis.fetch = (async () => {
+    called = true;
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
   try {
     const result = await adapter.testConnection(
       {
@@ -396,8 +399,11 @@ test('a homepage connection test never claims the API key was accepted', async (
       } as never,
       { username: 'merchant@example.com', password: 'secret' },
     );
-    assert.equal(result.ok, true);
-    assert.match(result.message, /does not verify/i);
+    assert.equal(result.ok, false);
+    assert.equal(result.verified, false);
+    assert.match(result.message, /not verified/i);
+    assert.match(result.message, /test endpoint/i);
+    assert.equal(called, false, 'the homepage must not be requested at all');
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -20,6 +20,13 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **Provider connection tests no longer show a false green tick.** A homepage
+  request only proves DNS/TLS, so the provider test now returns
+  **Credentials not verified** unless an authenticated balance/status endpoint
+  is configured. Configure it directly under **Admin → Providers → Configure →
+  Connection test** (path or full URL, GET or POST). A failed credential check
+  records provider health; an unconfigured test leaves health `UNKNOWN` instead
+  of marking the provider healthy.
 - **Storefront product images can be uploaded from the admin console.**
   Admin → Storefront now accepts a PNG, JPG or WebP photo from the product
   editor, previews it before saving, and can replace or remove it later. Images

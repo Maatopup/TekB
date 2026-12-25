@@ -108,7 +108,10 @@ export interface ProviderAdapter {
   supports(service: ServiceType): boolean;
   purchase(request: ProviderRequest): Promise<ProviderResult>;
   verify?(request: VerifyRequest): Promise<VerifyResult>;
-  testConnection(provider: ProviderRow, credentials: Record<string, string>): Promise<{ ok: boolean; message: string; latencyMs: number }>;
+  testConnection(
+    provider: ProviderRow,
+    credentials: Record<string, string>,
+  ): Promise<{ ok: boolean; verified?: boolean; message: string; latencyMs: number }>;
 }
 
 export interface RouteProvider {

@@ -26,6 +26,18 @@ import {
  * logged-in account, endpoint paths, auth headers and field names are all
  * editable per tenant from the admin dashboard — no code change required.
  */
+/** A homepage request can only prove DNS/TLS; it never validates credentials. */
+export function isUnauthenticatedTestPath(path: string | null | undefined): boolean {
+  const value = String(path ?? '').trim();
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.pathname === '/' || url.pathname === '';
+  } catch {
+    return value === '/';
+  }
+}
+
 export class VtuProviderAdapter extends BaseProviderAdapter {
   constructor(
     public key: string,
@@ -211,7 +223,17 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       };
     }
 
-    const testPath = (config.testEndpoint as string) ?? '/';
+    const testPath = String(config.testEndpoint ?? '').trim();
+    if (isUnauthenticatedTestPath(testPath)) {
+      return {
+        ok: false,
+        verified: false,
+        message:
+          'Credentials were not verified. This provider has no authenticated test endpoint configured, and a homepage request cannot validate the login details. Add a balance or status endpoint under Configure → Connection test, then test again.',
+        latencyMs: 0,
+      };
+    }
+
     const url = testPath.startsWith('http')
       ? testPath
       : `${provider.baseUrl.replace(/\/$/, '')}${testPath.startsWith('/') ? '' : '/'}${testPath}`;
@@ -271,26 +293,19 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
         latencyMs: result.latencyMs,
       };
     }
-    if (testPath === '/' || testPath === '') {
-      // A homepage request proves DNS/TLS only. Never claim the credentials
-      // were accepted from an unauthenticated marketing page.
-      return {
-        ok: true,
-        message: `Base URL is reachable (${url}), but this homepage check does not verify the ${usesBasicAuth ? 'login details' : 'API key'} or purchase endpoints. Set a testEndpoint to an authenticated balance/status endpoint to validate credentials.`,
-        latencyMs: result.latencyMs,
-      };
-    }
     if (result.status >= 400) {
       // 400/405/422 from an auth-gated endpoint means the token got past
       // authentication and the provider is complaining about the test payload.
       return {
         ok: true,
+        verified: true,
         message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
     return {
       ok: true,
+      verified: true,
       message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
       latencyMs: result.latencyMs,
     };

@@ -559,7 +559,7 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
   abstract testConnection(
     provider: ProviderRow,
     credentials: Record<string, string>,
-  ): Promise<{ ok: boolean; message: string; latencyMs: number }>;
+  ): Promise<{ ok: boolean; verified?: boolean; message: string; latencyMs: number }>;
 
   protected timeoutFor(config: Record<string, unknown>): number {
     const configured = Number(config.timeoutMs ?? 15_000);
