@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { withTransaction, type Tx } from '@/db';
+import { db, withTransaction, type Tx } from '@/db';
 import { wallets, walletLedger } from '@/db/schema';
 import { generateReference } from '@/lib/crypto';
 import { ApiError } from '@/lib/api';
@@ -137,6 +137,15 @@ export async function creditWalletTx(tx: Tx, input: WalletMutation) {
 }
 
 export async function getWalletForUser(tenantId: string, userId: string) {
+  // Reading the wallet must not take the global writer lock; dashboard pages
+  // call this on every request. Only create a missing wallet inside a
+  // transaction (with ON CONFLICT safety in ensureWallet).
+  const [existing] = await db
+    .select()
+    .from(wallets)
+    .where(and(eq(wallets.userId, userId), eq(wallets.tenantId, tenantId)))
+    .limit(1);
+  if (existing) return existing;
   return withTransaction(async (tx) => ensureWallet(tx, tenantId, userId));
 }
 
