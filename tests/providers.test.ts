@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildAuthHeaders, buildRequestBody, describeFetchFailure } from '../src/lib/providers/base';
+import { buildAuthHeaders, buildRequestBody, describeFetchFailure, mergeCredentials, postJson } from '../src/lib/providers/base';
 import {
   PROVIDER_CREDENTIAL_FIELDS,
   defaultProviderConfig,
 } from '../src/lib/providers/presets';
+import { isPayVesselLiveReady, isSandboxReservedAccount } from '../src/lib/services/payvessel';
 import type { ProviderRequest } from '../src/lib/types';
 
 function maatopupRequest(service: ProviderRequest['transaction']['service']) {
@@ -41,35 +42,30 @@ test('TekB Hub asks for a username and password', () => {
   assert.deepEqual(fields.map((field) => field.key), ['username', 'password']);
 });
 
-test('TekB Hub sends Base64(username:password) verbatim in Authorization', () => {
+test('TekB Hub uses the documented Basic sign-in then Token access token', () => {
   const config = defaultProviderConfig('tekbhub');
-  assert.equal(config.authType, 'basic-token');
-  const headers = buildAuthHeaders(
-    { username: 'merchant@example.com', password: 's3cret-pass' },
-    config as Record<string, unknown>,
-  );
-  assert.equal(
-    headers.Authorization,
-    Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64'),
-  );
+  assert.equal(config.authType, 'session-token');
+  assert.equal(config.tokenEndpoint, '/api/user');
+  assert.equal(config.tokenAuthPrefix, 'Basic');
+  assert.equal(config.tokenHeaderPrefix, 'Token');
+  assert.equal(config.tokenField, 'AccessToken');
+  assert.equal(config.testEndpoint, '/api/user');
+  assert.equal(config.testMethod, 'POST');
+  assert.equal(config.endpoints?.DATA, '/api/data');
 });
 
-test('QuicklySIM authenticates with Basic Base64(email:password)', () => {
+test('QuicklySIM exchanges Basic email:password for a Token access token', () => {
   const fields = PROVIDER_CREDENTIAL_FIELDS.quicklysim;
   assert.deepEqual(fields.map((field) => field.key), ['email', 'password']);
   const config = defaultProviderConfig('quicklysim');
-  assert.equal(config.authType, 'basic');
-  const headers = buildAuthHeaders(
-    { email: 'merchant@example.com', password: 's3cret-pass' },
-    config as Record<string, unknown>,
-  );
-  assert.equal(
-    headers.Authorization,
-    `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
-  );
+  assert.equal(config.authType, 'session-token');
+  assert.equal(config.tokenEndpoint, '/api/user');
+  assert.equal(config.tokenAuthPrefix, 'Basic');
+  assert.equal(config.tokenHeaderPrefix, 'Token');
+  assert.equal(config.testEndpoint, '/api/user');
 });
 
-test('QuicklySIM connection test posts to /api/user with Basic auth', async () => {
+test('QuicklySIM connection test POSTs /api/user with Basic auth', async () => {
   const { getAdapter } = await import('../src/lib/providers/index');
   const adapter = getAdapter('quicklysim');
   assert.ok(adapter);
@@ -80,10 +76,19 @@ test('QuicklySIM connection test posts to /api/user with Basic auth', async () =
     captured.url = String(input);
     captured.method = init?.method;
     captured.headers = (init?.headers ?? {}) as Record<string, string>;
-    return new Response(JSON.stringify({ status: 'success', data: { email: 'merchant@example.com' } }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        message: 'Authentication successful',
+        AccessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test',
+        balance: '1,000.00',
+        token_type: 'Token',
+        expires_in: 60,
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }) as typeof fetch;
 
   try {
@@ -97,6 +102,9 @@ test('QuicklySIM connection test posts to /api/user with Basic auth', async () =
       { email: 'merchant@example.com', password: 's3cret-pass' },
     );
     assert.equal(result.ok, true);
+    assert.equal(result.verified, true);
+    assert.match(result.message, /access token/i);
+    assert.match(result.message, /balance/i);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -107,14 +115,6 @@ test('QuicklySIM connection test posts to /api/user with Basic auth', async () =
     captured.headers?.Authorization,
     `Basic ${Buffer.from('merchant@example.com:s3cret-pass', 'utf8').toString('base64')}`,
   );
-});
-
-test('TekB Hub accepts a pre-generated legacy token without re-encoding it', () => {
-  const headers = buildAuthHeaders(
-    { token: 'cHJlLWVuY29kZWQ6dG9rZW4=' },
-    defaultProviderConfig('tekbhub') as Record<string, unknown>,
-  );
-  assert.equal(headers.Authorization, 'cHJlLWVuY29kZWQ6dG9rZW4=');
 });
 
 test('standard Basic authentication is available when a provider requires it', () => {
@@ -322,9 +322,21 @@ test('TekB Hub verification sends the disco as provider and provider_id aliases'
   const { VtuProviderAdapter } = await import('../src/lib/providers/vtu');
   const adapter = new VtuProviderAdapter('tekbhub', 'TekB Hub', ['ELECTRICITY']);
   const originalFetch = globalThis.fetch;
-  const captured: { value?: { url: string; body: Record<string, unknown> } } = {};
+  const captured: { value?: { url: string; body: Record<string, unknown>; authorization?: string } } = {};
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    captured.value = { url: String(input), body: JSON.parse(String(init?.body ?? '{}')) };
+    const url = String(input);
+    if (url.endsWith('/api/user')) {
+      return new Response(JSON.stringify({ AccessToken: 'tekb-verify-token' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    captured.value = {
+      url,
+      body: JSON.parse(String(init?.body ?? '{}')),
+      authorization: headers.Authorization,
+    };
     return new Response(
       JSON.stringify({ status: 'success', data: { customer_name: 'KANO CUSTOMER' } }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -350,6 +362,7 @@ test('TekB Hub verification sends the disco as provider and provider_id aliases'
     globalThis.fetch = originalFetch;
   }
   assert.equal(captured.value?.url, 'https://tekbhub.com/api/v1/verify-customer');
+  assert.equal(captured.value?.authorization, 'Token tekb-verify-token');
   assert.equal(captured.value?.body.provider, '3');
   assert.equal(captured.value?.body.provider_id, '3');
   assert.equal(captured.value?.body.meter_number, '12345678901');
@@ -384,20 +397,102 @@ test('a homepage connection test never claims the API key was accepted', async (
   const adapter = getAdapter('tekbhub');
   assert.ok(adapter);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+  let called = false;
+  globalThis.fetch = (async () => {
+    called = true;
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
   try {
     const result = await adapter.testConnection(
       {
         id: 'prv_tekbhub',
         baseUrl: 'https://tekbhub.com',
-        configJson: defaultProviderConfig('tekbhub'),
+        configJson: { authType: 'api-key', testEndpoint: '/' },
       } as never,
-      { username: 'merchant@example.com', password: 'secret' },
+      { apiKey: 'test-key' },
     );
-    assert.equal(result.ok, true);
-    assert.match(result.message, /does not verify/i);
+    assert.equal(result.ok, false);
+    assert.equal(result.verified, false);
+    assert.match(result.message, /not verified/i);
+    assert.match(result.message, /test endpoint/i);
+    assert.equal(called, false, 'the homepage must not be requested at all');
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('POST follows a same-origin 301 redirect without downgrading to GET', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method?: string; body?: unknown }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method, body: init?.body });
+    if (calls.length === 1) {
+      return new Response(null, { status: 301, headers: { location: '/api/data/' } });
+    }
+    return new Response(JSON.stringify({ status: 'success' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  try {
+    const result = await postJson(
+      'https://maatopup.com/api/data',
+      { network: '1', phone: '08031234567', data_plan: 'MTN_DT_1GB', ref: 'DAT-1' },
+      { Authorization: 'mp_live_123' },
+      5_000,
+    );
+    assert.equal(result.status, 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.deepEqual(calls.map((call) => call.method), ['POST', 'POST']);
+  assert.equal(calls[1].url, 'https://maatopup.com/api/data/');
+  assert.deepEqual(JSON.parse(String(calls[1].body)), {
+    network: '1',
+    phone: '08031234567',
+    data_plan: 'MTN_DT_1GB',
+    ref: 'DAT-1',
+  });
+});
+
+
+test('saving one credential keeps the existing secret pair intact', () => {
+  const merged = mergeCredentials(
+    { apiKey: 'pv_live_key', apiSecret: 'pv_live_secret' },
+    { apiKey: '', apiSecret: 'pv_new_secret' },
+  );
+  assert.deepEqual(merged, { apiKey: 'pv_live_key', apiSecret: 'pv_new_secret' });
+});
+
+test('a sandbox reserved account is replaced once live PayVessel keys are saved', () => {
+  const sandbox = isSandboxReservedAccount({ bankName: '9PSB (Sandbox)', rawJson: { simulated: true } });
+  const live = isSandboxReservedAccount({ bankName: '9 Payment Service Bank', rawJson: { accountNumber: '9114530556' } });
+  assert.equal(sandbox, true);
+  assert.equal(live, false);
+
+  assert.equal(
+    isPayVesselLiveReady({
+      id: 'prv_payvessel',
+      name: 'PayVessel',
+      baseUrl: 'https://api.payvessel.com',
+      status: 'ACTIVE',
+      credentials: { apiKey: 'key', apiSecret: 'secret' },
+      config: {},
+    }),
+    true,
+  );
+  assert.equal(
+    isPayVesselLiveReady({
+      id: 'prv_payvessel',
+      name: 'PayVessel',
+      baseUrl: 'https://api.payvessel.com',
+      status: 'ACTIVE',
+      credentials: { apiKey: '', apiSecret: '' },
+      config: {},
+    }),
+    false,
+  );
 });

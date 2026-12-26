@@ -53,6 +53,7 @@ export const GET = withApi(async (request) => {
     role: user.role,
     status: user.status,
     kycStatus: user.kycStatus,
+    emailVerifiedAt: user.emailVerifiedAt,
     referralCode: user.referralCode,
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,

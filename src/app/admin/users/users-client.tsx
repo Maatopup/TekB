@@ -27,6 +27,7 @@ interface AdminUser {
   role: string;
   status: string;
   kycStatus: string;
+  emailVerifiedAt: string | null;
   referralCode: string;
   createdAt: string;
   lastLoginAt: string | null;
@@ -35,7 +36,7 @@ interface AdminUser {
   spent: number;
 }
 
-type Action = 'credit' | 'debit' | 'suspend' | 'activate' | 'role' | 'reset-password' | 'verify-kyc';
+type Action = 'credit' | 'debit' | 'suspend' | 'activate' | 'role' | 'reset-password' | 'verify-kyc' | 'verify-email';
 
 export function UsersClient({
   canManageRoles,
@@ -124,6 +125,7 @@ export function UsersClient({
     role: 'Change role',
     'reset-password': 'Reset password',
     'verify-kyc': 'Manually verify KYC',
+    'verify-email': 'Manually verify email',
   };
 
   return (
@@ -168,6 +170,9 @@ export function UsersClient({
                     <td>
                       <p className="font-semibold text-ink-900">{user.firstName} {user.lastName}</p>
                       <p className="text-[10px] text-ink-400">{user.email} · {user.phone}</p>
+                      {!user.emailVerifiedAt ? (
+                        <span className="mt-1 inline-flex rounded bg-amber-50 px-1.5 py-0.5 text-[8.5px] font-bold uppercase tracking-wider text-amber-700">email unverified</span>
+                      ) : null}
                     </td>
                     <td>
                       <p className="font-semibold">{formatNairaClient(user.balance)}</p>
@@ -231,6 +236,7 @@ export function UsersClient({
           {action === 'suspend' ? <p className="text-[12px] text-ink-600">The customer will not be able to sign in or transact until reactivated.</p> : null}
           {action === 'activate' ? <p className="text-[12px] text-ink-600">Restore full access to this account.</p> : null}
           {action === 'verify-kyc' ? <p className="text-[12px] text-ink-600">Mark this customer as KYC verified. Only use after reviewing valid documents.</p> : null}
+          {action === 'verify-email' ? <p className="text-[12px] text-ink-600">Mark this email address as verified when the customer received the link but it expired, or when delivery failed after you confirmed ownership.</p> : null}
 
           {action === 'role' ? (
             <Field label="New role" htmlFor="role">
@@ -254,6 +260,9 @@ export function UsersClient({
               <button type="button" onClick={() => { setAction('reset-password'); setError(null); }} className="btn-outline btn-sm"><KeyRound className="h-3.5 w-3.5" /> Reset password</button>
               {canVerifyKyc && selected?.kycStatus !== 'VERIFIED' ? (
                 <button type="button" onClick={() => { setAction('verify-kyc'); setError(null); }} className="btn-outline btn-sm"><BadgeCheck className="h-3.5 w-3.5" /> Verify KYC</button>
+              ) : null}
+              {selected && !selected.emailVerifiedAt ? (
+                <button type="button" onClick={() => { setAction('verify-email'); setError(null); }} className="btn-outline btn-sm"><BadgeCheck className="h-3.5 w-3.5" /> Verify email</button>
               ) : null}
             </div>
           ) : null}

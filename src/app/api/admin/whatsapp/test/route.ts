@@ -6,6 +6,7 @@ import { ApiError, ok, withApi } from '@/lib/api';
 import { decryptJson } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { tenantPublicUrl } from '@/lib/services/whatsapp';
+import { normalizeWhatsappAccessToken } from '@/lib/messaging';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,7 +35,7 @@ export const POST = withApi(async () => {
   const credentials = decryptJson<{ accessToken?: string }>(provider.credentialsEncrypted, {});
   const config = (provider.configJson ?? {}) as Record<string, unknown>;
   const phoneNumberId = String(config.phoneNumberId ?? '').trim();
-  const accessToken = credentials.accessToken?.trim();
+  const accessToken = normalizeWhatsappAccessToken(credentials.accessToken);
 
   if (!phoneNumberId) {
     throw new ApiError(422, 'Add the Meta phone number ID first', 'phone_number_id_required');

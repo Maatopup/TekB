@@ -12,13 +12,13 @@
  *   Customer             : demo@tekb.ng     / Demo@12345
  *   Second tenant admin  : admin@swiftlink.ng / Admin@12345
  */
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { and, eq } from 'drizzle-orm';
 import { runMigrationsSync } from '../src/db/migrate-sync';
-import { withTransaction, db } from '../src/db';
+import { openSqlite } from '../src/db/sqlite';
+import { withTransaction, db, closeDatabase } from '../src/db';
 import * as schema from '../src/db/schema';
 import { encrypt } from '../src/lib/crypto';
 import { defaultProviderConfig } from '../src/lib/providers/presets';
@@ -34,9 +34,10 @@ const DB_URL = (process.env.DATABASE_URL ?? 'file:./data/tekb.db').replace(/^fil
 const DB_FILE = path.isAbsolute(DB_URL) ? DB_URL : path.join(process.cwd(), DB_URL);
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
-const conn = new DatabaseSync(DB_FILE);
-conn.exec('PRAGMA journal_mode = WAL;');
-conn.exec('PRAGMA foreign_keys = ON;');
+const conn = openSqlite(DB_FILE);
+conn.pragma('journal_mode = WAL');
+conn.pragma('foreign_keys = ON');
+conn.pragma('busy_timeout = 15000');
 runMigrationsSync(conn);
 
 const TABLES = [
@@ -55,6 +56,7 @@ const TABLES = [
   'transaction_attempts',
   'transactions',
   'storefront_orders',
+  'storefront_categories',
   'storefront_items',
   'pin_items',
   'pin_batches',
@@ -71,6 +73,7 @@ const TABLES = [
   'wallets',
   'api_keys',
   'sessions',
+  'email_verification_tokens',
   'kyc_submissions',
   'users',
   'tenants',
@@ -79,6 +82,7 @@ const TABLES = [
 conn.exec('PRAGMA foreign_keys = OFF;');
 for (const table of TABLES) conn.exec(`DELETE FROM ${table};`);
 conn.exec('PRAGMA foreign_keys = ON;');
+conn.close();
 
 const now = new Date();
 const daysAgo = (n: number, hours = 0) =>
@@ -371,8 +375,9 @@ async function main() {
         slug: 'sandbox-hub-a',
         adapterKey: 'mock',
         kind: 'VTU',
-        status: 'ACTIVE',
-        isPrimary: true,
+        // Retired simulator. Kept for the demo catalogue's provider ids only.
+        status: 'DISABLED',
+        isPrimary: false,
         healthStatus: 'HEALTHY',
         successCount: 1284,
         failureCount: 41,
@@ -387,7 +392,7 @@ async function main() {
         slug: 'sandbox-hub-b',
         adapterKey: 'mock',
         kind: 'VTU',
-        status: 'ACTIVE',
+        status: 'DISABLED',
         healthStatus: 'HEALTHY',
         successCount: 904,
         failureCount: 28,
@@ -463,8 +468,8 @@ async function main() {
         slug: 'swiftlink-hub',
         adapterKey: 'mock',
         kind: 'VTU',
-        status: 'ACTIVE',
-        isPrimary: true,
+        status: 'DISABLED',
+        isPrimary: false,
         healthStatus: 'HEALTHY',
         configJson: { timeoutMs: 5000 },
       },
@@ -507,7 +512,7 @@ async function main() {
           tenantId: provider.tenantId,
           providerId: provider.id,
           service,
-          enabled: true,
+          enabled: !provider.id.includes('mock'),
           priority: provider.priority,
           fallbackOrder: provider.priority,
         });
@@ -819,6 +824,14 @@ async function main() {
         isPrimary: true,
         sortOrder: 1,
       },
+    ]);
+
+    /* -------------------------- Storefront categories --------------------- */
+    await tx.insert(schema.storefrontCategories).values([
+      { tenantId: 'tn_tekb', name: 'DATA', slug: 'data', sortOrder: 10 },
+      { tenantId: 'tn_tekb', name: 'CABLE', slug: 'cable', sortOrder: 20 },
+      { tenantId: 'tn_swift', name: 'DATA', slug: 'data', sortOrder: 10 },
+      { tenantId: 'tn_swift', name: 'CABLE', slug: 'cable', sortOrder: 20 },
     ]);
 
     /* ---------------------------- Storefront items ------------------------ */
@@ -1395,8 +1408,12 @@ async function main() {
 }
 
 main()
-  .then(() => process.exit(0))
-  .catch((error) => {
+  .then(async () => {
+    await closeDatabase();
+    process.exit(0);
+  })
+  .catch(async (error) => {
     console.error(error);
+    await closeDatabase().catch(() => undefined);
     process.exit(1);
   });

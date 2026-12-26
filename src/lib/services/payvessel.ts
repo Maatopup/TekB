@@ -7,7 +7,7 @@ import {
   reservedAccounts,
   users,
 } from '@/db/schema';
-import { decrypt, decryptJson, encryptJson, generateReference, hmacSha512Hex, timingSafeEqual } from '@/lib/crypto';
+import { decrypt, decryptJson, encryptJson, generateReference, hmacSha512Hex, sha256, timingSafeEqual } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { ApiError } from '@/lib/api';
 import { nairaToKobo } from '@/lib/money';
@@ -30,6 +30,22 @@ export interface PayVesselProvider {
   status: string;
   credentials: PayVesselCredentials;
   config: Record<string, unknown>;
+}
+
+export function isPayVesselLiveReady(provider: PayVesselProvider | null): boolean {
+  return Boolean(
+    provider &&
+    provider.status === 'ACTIVE' &&
+    provider.credentials.apiKey &&
+    provider.credentials.apiSecret,
+  );
+}
+
+export function isSandboxReservedAccount(
+  account: Pick<typeof reservedAccounts.$inferSelect, 'bankName' | 'rawJson'>,
+): boolean {
+  const raw = (account.rawJson ?? {}) as Record<string, unknown>;
+  return raw.simulated === true || /sandbox/i.test(account.bankName);
 }
 
 export async function getPayVesselProvider(tenantId: string): Promise<PayVesselProvider | null> {
@@ -81,8 +97,8 @@ function extractBanks(payload: PayVesselResponse): PayVesselBank[] {
 /**
  * Creates (or returns) the customer's dedicated STATIC reserved account.
  * Requires KYC VERIFIED — enforced here as well as in the UI/API.
- * In sandbox mode (no live PayVessel keys) a clearly-labelled simulated account
- * is issued so the full flow can be demonstrated end to end.
+ * Live API keys are required; `forceSandbox` is retained only for internal
+ * fixtures. Customer-facing calls never create a simulated account.
  */
 export async function createReservedAccount(input: {
   tenant: Tenant;
@@ -94,7 +110,6 @@ export async function createReservedAccount(input: {
     .from(reservedAccounts)
     .where(eq(reservedAccounts.userId, input.user.id))
     .limit(1);
-  if (existing && existing.status === 'ACTIVE') return existing;
 
   if (input.user.kycStatus !== 'VERIFIED') {
     throw new ApiError(
@@ -105,13 +120,19 @@ export async function createReservedAccount(input: {
   }
 
   const provider = await getPayVesselProvider(input.tenant.id);
-  const liveConfigured =
-    !!provider &&
-    provider.status === 'ACTIVE' &&
-    !!provider.credentials.apiKey &&
-    !!provider.credentials.apiSecret;
+  const liveConfigured = isPayVesselLiveReady(provider);
+  const replacingSandbox =
+    Boolean(existing) && existing!.status === 'ACTIVE' && isSandboxReservedAccount(existing!);
 
-  const sandbox = input.forceSandbox || !liveConfigured || input.tenant.apiMode === 'SANDBOX';
+  // Keep an existing live account. A test account is replaced automatically
+  // once live PayVessel keys have been saved, even if the tenant-wide demo
+  // switch is still set to SANDBOX. Credentials decide whether money moves.
+  if (existing && existing.status === 'ACTIVE' && !(liveConfigured && replacingSandbox)) return existing;
+
+  const sandbox = Boolean(input.forceSandbox);
+  if (!sandbox && !liveConfigured) {
+    throw new Error('PayVessel live API keys are not connected for this tenant.');
+  }
 
   const [kyc] = await db
     .select()
@@ -128,26 +149,30 @@ export async function createReservedAccount(input: {
 
   if (sandbox) {
     const accountNumber = `9${String(Date.now()).slice(-9)}`;
+    const values = {
+      tenantId: input.tenant.id,
+      userId: input.user.id,
+      provider: 'PAYVESSEL',
+      bankName: '9PSB (Sandbox)',
+      bankCode: '120001',
+      accountNumber,
+      accountName: `${input.user.firstName} ${input.user.lastName}`.toUpperCase(),
+      accountType: 'STATIC',
+      trackingReference,
+      status: 'ACTIVE',
+      rawJson: {
+        simulated: true,
+        note: 'Sandbox reserved account. Add live PayVessel API keys to issue a real account.',
+      },
+    };
     const [saved] = await withTransaction(async (tx) =>
-      tx
-        .insert(reservedAccounts)
-        .values({
-          tenantId: input.tenant.id,
-          userId: input.user.id,
-          provider: 'PAYVESSEL',
-          bankName: '9PSB (Sandbox)',
-          bankCode: '120001',
-          accountNumber,
-          accountName: `${input.user.firstName} ${input.user.lastName}`.toUpperCase(),
-          accountType: 'STATIC',
-          trackingReference,
-          status: 'ACTIVE',
-          rawJson: {
-            simulated: true,
-            note: 'Sandbox reserved account. Add live PayVessel API keys and switch the tenant to LIVE mode to issue real accounts.',
-          },
-        })
-        .returning(),
+      existing
+        ? tx
+            .update(reservedAccounts)
+            .set({ ...values, updatedAt: new Date() })
+            .where(eq(reservedAccounts.id, existing.id))
+            .returning()
+        : tx.insert(reservedAccounts).values(values).returning(),
     );
     return saved;
   }
@@ -194,23 +219,27 @@ export async function createReservedAccount(input: {
     throw new ApiError(502, 'PayVessel did not return an account number', 'payvessel_error');
   }
 
+  const values = {
+    tenantId: input.tenant.id,
+    userId: input.user.id,
+    provider: 'PAYVESSEL',
+    bankName: bank.bankName,
+    bankCode: bankCodes[0] ?? '120001',
+    accountNumber: bank.accountNumber,
+    accountName: bank.accountName,
+    accountType: bank.account_type ?? accountType,
+    trackingReference: bank.trackingReference ?? trackingReference,
+    status: 'ACTIVE',
+    rawJson: payload as unknown as Record<string, unknown>,
+  };
   const [saved] = await withTransaction(async (tx) =>
-    tx
-      .insert(reservedAccounts)
-      .values({
-        tenantId: input.tenant.id,
-        userId: input.user.id,
-        provider: 'PAYVESSEL',
-        bankName: bank.bankName,
-        bankCode: bankCodes[0] ?? '120001',
-        accountNumber: bank.accountNumber,
-        accountName: bank.accountName,
-        accountType: bank.account_type ?? accountType,
-        trackingReference: bank.trackingReference ?? trackingReference,
-        status: 'ACTIVE',
-        rawJson: payload as unknown as Record<string, unknown>,
-      })
-      .returning(),
+    existing
+      ? tx
+          .update(reservedAccounts)
+          .set({ ...values, updatedAt: new Date() })
+          .where(eq(reservedAccounts.id, existing.id))
+          .returning()
+      : tx.insert(reservedAccounts).values(values).returning(),
   );
 
   return saved;
@@ -258,8 +287,11 @@ function extractWebhookFields(payload: Record<string, unknown>): {
   const numeric = typeof rawAmount === 'string' ? Number(rawAmount.replace(/[^0-9.]/g, '')) : Number(rawAmount);
   // PayVessel sends NGN major units. Allow providers that send kobo via config later.
   const amountKobo = Math.round(numeric * 100);
+  // Never generate a random reference here: an untagged callback would then
+  // credit the wallet on every provider retry. The caller falls back to a hash
+  // of the raw body, which is stable for duplicate deliveries.
   const reference = String(
-    data.reference ?? data.transactionReference ?? data.trackingReference ?? data.sessionId ?? generateReference('PVW'),
+    data.reference ?? data.transactionReference ?? data.trackingReference ?? data.sessionId ?? '',
   );
   const status = String(data.status ?? data.transactionStatus ?? 'SUCCESS').toUpperCase();
   return {
@@ -334,48 +366,80 @@ export async function handlePayVesselWebhook(input: {
     return { handled: false, message: 'Invalid amount', tenantId: account.tenantId };
   }
 
-  const outcome = await withTransaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: payments.id })
-      .from(payments)
-      .where(eq(payments.reference, fields.reference))
-      .limit(1);
-    if (existing) return { duplicate: true, balance: 0, paymentId: existing.id };
+  if (!fields.reference) {
+    fields.reference = `PVHASH-${sha256(input.rawBody).slice(0, 40)}`;
+  }
 
-    const [payment] = await tx
-      .insert(payments)
-      .values({
+  type Outcome = { duplicate: boolean; balance: number; paymentId: string };
+  let outcome: Outcome;
+  try {
+    outcome = await withTransaction(async (tx): Promise<Outcome> => {
+      const [existing] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reference, fields.reference))
+        .limit(1);
+      if (existing) return { duplicate: true, balance: 0, paymentId: existing.id };
+
+      const [payment] = await tx
+        .insert(payments)
+        .values({
+          tenantId: account.tenantId,
+          userId: account.userId,
+          reference: fields.reference,
+          provider: 'PAYVESSEL',
+          providerRef: fields.reference,
+          method: 'RESERVED_ACCOUNT',
+          amount: fields.amountKobo,
+          status: 'SUCCESS',
+          narration: fields.narration ?? 'Wallet funding',
+          senderName: fields.senderName ?? null,
+          senderBank: fields.senderBank ?? null,
+          accountNumber: fields.accountNumber,
+          paidAt: new Date(),
+          rawJson: input.payload,
+          walletReference: `FUND-${fields.reference}`,
+        })
+        .returning();
+
+      const credited = await creditWalletTx(tx, {
         tenantId: account.tenantId,
         userId: account.userId,
-        reference: fields.reference,
-        provider: 'PAYVESSEL',
-        providerRef: fields.reference,
-        method: 'RESERVED_ACCOUNT',
-        amount: fields.amountKobo,
-        status: 'SUCCESS',
-        narration: fields.narration ?? 'Wallet funding',
-        senderName: fields.senderName ?? null,
-        senderBank: fields.senderBank ?? null,
-        accountNumber: fields.accountNumber,
-        paidAt: new Date(),
-        rawJson: input.payload,
-        walletReference: `FUND-${fields.reference}`,
-      })
-      .returning();
+        amountKobo: fields.amountKobo,
+        source: 'FUNDING',
+        reference: `FUND-${fields.reference}`,
+        description: `Wallet funding via reserved account ${fields.accountNumber}`,
+        paymentId: payment.id,
+        metadata: { provider: 'PAYVESSEL', senderName: fields.senderName, senderBank: fields.senderBank },
+      });
 
-    const credited = await creditWalletTx(tx, {
-      tenantId: account.tenantId,
-      userId: account.userId,
-      amountKobo: fields.amountKobo,
-      source: 'FUNDING',
-      reference: `FUND-${fields.reference}`,
-      description: `Wallet funding via reserved account ${fields.accountNumber}`,
-      paymentId: payment.id,
-      metadata: { provider: 'PAYVESSEL', senderName: fields.senderName, senderBank: fields.senderBank },
+      return { duplicate: false, balance: credited.balanceAfter, paymentId: payment.id };
     });
-
-    return { duplicate: false, balance: credited.balanceAfter, paymentId: payment.id };
-  });
+  } catch (error) {
+    // Concurrent deliveries can both pass the SELECT above. The unique
+    // payments.reference / wallet_ledger.reference indexes abort the loser's
+    // whole transaction (so no wallet credit survives); answer the retry with
+    // the winner instead of a 500.
+    const message = String((error as Error | null)?.message ?? '');
+    if (/UNIQUE constraint failed: (payments\.reference|wallet_ledger\.reference)/i.test(message)) {
+      const [existing] = await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reference, fields.reference))
+        .limit(1);
+      if (existing) {
+        return {
+          handled: true,
+          duplicate: true,
+          message: 'Payment already processed',
+          tenantId: account.tenantId,
+          userId: account.userId,
+          amountKobo: fields.amountKobo,
+        };
+      }
+    }
+    throw error;
+  }
 
   if (!outcome.duplicate) {
     await notifyWalletFunded(

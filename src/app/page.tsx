@@ -341,10 +341,19 @@ export default async function HomePage() {
             <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {items.map((item) => (
                 <div key={item.id} className="card card-hover overflow-hidden">
-                  <div className="relative flex h-28 items-center justify-center bg-gradient-to-br from-brand-50 via-white to-accent/10">
-                    <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm">
-                      {item.category === 'CABLE' ? <Tv className="h-5 w-5" /> : <Wifi className="h-5 w-5" />}
-                    </span>
+                  <div className="relative flex h-28 items-center justify-center overflow-hidden bg-gradient-to-br from-brand-50 via-white to-accent/10">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm">
+                        {item.category === 'CABLE' ? <Tv className="h-5 w-5" /> : <Wifi className="h-5 w-5" />}
+                      </span>
+                    )}
                     {item.badge ? (
                       <span className="absolute left-3 top-3 rounded-full bg-ink-900 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
                         {item.badge}

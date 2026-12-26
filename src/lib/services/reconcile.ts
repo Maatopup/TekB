@@ -2,7 +2,8 @@ import { and, asc, inArray, lt, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import { providers, tenants, transactions, users } from '@/db/schema';
 import { decryptJson } from '@/lib/crypto';
-import { getJson, getPath, buildAuthHeaders, interpretProviderResponse } from '@/lib/providers/base';
+import { getPath, interpretProviderResponse } from '@/lib/providers/base';
+import { requestWithProviderAuth } from '@/lib/providers/session-auth';
 import { mockPendingHasSettled } from '@/lib/providers/mock';
 import type { ProviderResult, Tenant, User } from '@/lib/types';
 import type { ServiceType } from '@/lib/constants';
@@ -60,8 +61,18 @@ async function queryProviderStatus(input: {
     .replace('{trxId}', encodeURIComponent(transaction.providerRef ?? ''));
   const url = /^https?:\/\//i.test(path) ? path : `${base}${path.startsWith('/') ? '' : '/'}${path}`;
 
-  const response = await getJson(url, buildAuthHeaders(credentials, config), 10_000);
-  if (response.error) return null;
+  const statusMethod = String(config.statusMethod ?? 'GET').toUpperCase();
+  const auth = await requestWithProviderAuth(provider, credentials, config, {
+    url,
+    method: statusMethod === 'POST' ? 'POST' : 'GET',
+    body: {
+      reference: transaction.providerRef ?? transaction.reference,
+      ref: transaction.providerRef ?? transaction.reference,
+    },
+    timeoutMs: 10_000,
+  });
+  if (!auth.response || auth.response.error) return null;
+  const response = auth.response;
   return interpretProviderResponse(response.payload, {
     mappings: (config.mappings as never) ?? undefined,
     httpStatus: response.status,

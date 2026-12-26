@@ -107,7 +107,13 @@ export async function rewardReferral(input: {
         creditedAt: holdHours > 0 ? null : new Date(),
         metaJson: { service: input.service, transactionReference: input.transactionReference },
       })
+      // Two workers can settle the same transaction at once (provider webhook
+      // plus reconciliation). The unique index elects one winner; the loser
+      // must not throw or credit the referrer twice.
+      .onConflictDoNothing()
       .returning();
+
+    if (!commission) return { credited: 0, referrerId: referral.referrerId };
 
     if (holdHours === 0) {
       await creditWalletTx(tx, {

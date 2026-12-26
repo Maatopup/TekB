@@ -20,11 +20,15 @@ export function FundingCard({
   account,
   verified,
   providerReady,
+  providerConfigured,
+  providerStatus,
 }: {
   balance: number;
   account: ReservedAccountView | null;
   verified: boolean;
   providerReady: boolean;
+  providerConfigured?: boolean;
+  providerStatus?: string | null;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -32,6 +36,7 @@ export function FundingCard({
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const sandboxAccount = Boolean(account && /sandbox/i.test(account.bankName));
 
   async function copy(value: string) {
     await copyToClipboard(value);
@@ -76,6 +81,11 @@ export function FundingCard({
                   <p className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/40">Your dedicated account</p>
                   <p className="mt-1 font-display text-[26px] font-extrabold tracking-wide">{account.accountNumber}</p>
                   <p className="mt-0.5 text-[11.5px] text-white/55">{account.bankName} · {account.accountName}</p>
+                  {sandboxAccount ? (
+                    <span className="mt-2 inline-flex rounded-full bg-amber-400/15 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                      Test account · not a real bank account
+                    </span>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -86,10 +96,28 @@ export function FundingCard({
                   {copied ? 'Copied' : 'Copy number'}
                 </button>
               </div>
-              <p className="mt-3 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-white/45">
-                <Landmark className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Transfer any amount from your bank app. Your wallet is credited automatically — no fees, no narration needed.
-              </p>
+              {sandboxAccount ? (
+                <div className="mt-3 rounded-xl border border-amber-300/20 bg-amber-400/[0.07] p-3">
+                  <p className="text-[10.5px] leading-relaxed text-amber-100/80">
+                    This test number cannot receive real transfers. {providerReady
+                      ? 'PayVessel live keys are connected — replace it with your permanent account now.'
+                      : 'An administrator must connect PayVessel with live API keys before a real account can be issued.'}
+                  </p>
+                  {providerReady ? (
+                    <Button onClick={() => setConfirm(true)} className="mt-2 !bg-white !text-ink-900 hover:!bg-white/90" size="sm">
+                      Activate live account
+                    </Button>
+                  ) : null}
+                  {providerConfigured && !providerReady ? (
+                    <p className="mt-1.5 text-[10px] text-white/40">PayVessel is {providerStatus?.toLowerCase() ?? 'not active'} or missing its API key and secret.</p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="mt-3 flex items-start gap-1.5 text-[10.5px] leading-relaxed text-white/45">
+                  <Landmark className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  Transfer any amount from your bank app. Your wallet is credited automatically — no fees, no narration needed.
+                </p>
+              )}
             </>
           ) : verified ? (
             <div className="text-center sm:text-left">
@@ -100,12 +128,15 @@ export function FundingCard({
               <p className="mt-1 text-[11px] leading-relaxed text-white/50">
                 We create a permanent account in your name. Every transfer to it tops up your wallet instantly.
               </p>
-              <Button onClick={() => setConfirm(true)} className="mt-3 !bg-white !text-ink-900 hover:!bg-white/90" size="sm">
-                Generate my account
-              </Button>
-              {!providerReady ? (
-                <p className="mt-2 text-[10px] text-amber-300/80">Sandbox mode: a simulated account will be issued for testing.</p>
-              ) : null}
+              {providerReady ? (
+                <Button onClick={() => setConfirm(true)} className="mt-3 !bg-white !text-ink-900 hover:!bg-white/90" size="sm">
+                  Generate my account
+                </Button>
+              ) : (
+                <p className="mt-2 text-[10px] leading-relaxed text-amber-200/75">
+                  Live funding accounts are unavailable until an administrator connects PayVessel. No test account will be created.
+                </p>
+              )}
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -127,12 +158,12 @@ export function FundingCard({
       <Modal
         open={confirm}
         onClose={() => setConfirm(false)}
-        title="Create your dedicated account"
+        title={sandboxAccount ? 'Activate your live account' : 'Create your dedicated account'}
         description="This account is permanent and tied to your verified identity."
         footer={
           <>
             <Button variant="outline" onClick={() => setConfirm(false)} disabled={creating}>Cancel</Button>
-            <Button onClick={create} loading={creating}>Create account</Button>
+            <Button onClick={create} loading={creating}>{sandboxAccount ? 'Activate live account' : 'Create account'}</Button>
           </>
         }
       >

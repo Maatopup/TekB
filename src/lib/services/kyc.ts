@@ -6,7 +6,7 @@ import { ApiError } from '@/lib/api';
 import type { Tenant } from '@/lib/types';
 import { notify, notifyKycDecision, notifyKycSubmitted } from '@/lib/notifications';
 import { NOTIFICATION_EVENTS } from '@/lib/constants';
-import { createReservedAccount } from './payvessel';
+import { createReservedAccount, getPayVesselProvider, isPayVesselLiveReady } from './payvessel';
 import { writeAudit } from '@/lib/audit';
 
 export async function submitKyc(input: {
@@ -137,6 +137,20 @@ export async function reviewKyc(input: {
   let reservedAccount: { accountNumber: string; bankName: string } | null = null;
   if (approved) {
     try {
+      // Only issue a real account. Without live PayVessel keys the customer
+      // sees a "connect PayVessel" notice instead of a simulated number.
+      const provider = await getPayVesselProvider(input.tenant.id);
+      if (!isPayVesselLiveReady(provider)) {
+        await writeAudit({
+          tenantId: input.tenant.id,
+          actorId: input.actorId,
+          action: 'kyc.reserved_account_skipped',
+          entity: 'user',
+          entityId: user.id,
+          meta: { reason: 'PayVessel live credentials are not configured' },
+        });
+        return { submissionId: submission.id, approved, reservedAccount };
+      }
       const account = await createReservedAccount({ tenant: input.tenant, user: { ...user, kycStatus: 'VERIFIED' } });
       reservedAccount = { accountNumber: account.accountNumber, bankName: account.bankName };
       await notify({

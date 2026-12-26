@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryLabel, categoryOptions, categoryValue } from '../src/lib/data-plans';
+import { categoryLabel, categoryOptions, categoryValue, detectNetwork } from '../src/lib/data-plans';
+import { NETWORK_META } from '../src/lib/constants';
 
 function plan(name: string, metadata?: Record<string, unknown> | null) {
   return {
@@ -35,4 +36,24 @@ test('builds one category option per configured data type', () => {
     plan('3GB', { category: 'CG' }),
   ]);
   assert.deepEqual(options.map((option) => option.label), ['CG', 'SME']);
+});
+
+
+test('recognises current Nigerian prefixes, including 0707', () => {
+  const prefixes = Object.fromEntries(
+    Object.entries(NETWORK_META).map(([network, meta]) => [network, meta.prefixes]),
+  );
+  const expected: Record<string, string> = {
+    '07079583470': 'MTN',
+    '07031234567': 'MTN',
+    '07091234567': 'MTN',
+    '09171234567': 'MTN',
+    '07081234567': 'AIRTEL',
+    '09111234567': 'AIRTEL',
+    '07051234567': 'GLO',
+    '09091234567': '9MOBILE',
+  };
+  for (const [phone, network] of Object.entries(expected)) {
+    assert.equal(detectNetwork(phone, prefixes), network, phone);
+  }
 });

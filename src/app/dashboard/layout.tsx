@@ -35,6 +35,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         firstName: auth.user.firstName,
         lastName: auth.user.lastName,
         email: auth.user.email,
+        emailVerified: Boolean(auth.user.emailVerifiedAt),
         role: auth.user.role,
         kycStatus: auth.user.kycStatus,
         avatarUrl: auth.user.avatarUrl,

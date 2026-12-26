@@ -3,14 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=20.12.0"
   },
-  "description": "TekB \u2014 multi-tenant Nigerian VTU platform (web + Android + WhatsApp)",
+  "description": "TekB — multi-tenant Nigerian VTU platform (web + Android + WhatsApp)",
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
     "build:prod": "NODE_ENV=production next build",
-    "start": "next start -H :: -p 3000",
+    "start": "node server.js",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
@@ -40,9 +40,13 @@
     "web-push": "3.6.7",
     "zod": "4.6.7"
   },
+  "optionalDependencies": {
+    "better-sqlite3": "12.11.1"
+  },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
     "@types/bcryptjs": "2.4.6",
+    "@types/better-sqlite3": "9.6.0",
     "@types/node": "22.19.1",
     "@types/nodemailer": "7.0.4",
     "@types/react": "19.2.2",

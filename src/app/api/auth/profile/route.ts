@@ -27,6 +27,11 @@ export const PATCH = withApi(async (request) => {
         notifySms: body.notifySms ?? auth.user.notifySms,
         notifyPush: body.notifyPush ?? auth.user.notifyPush,
         notifyWhatsapp: body.notifyWhatsapp ?? auth.user.notifyWhatsapp,
+        shippingName: body.shippingName === undefined ? auth.user.shippingName : body.shippingName || null,
+        shippingPhone: body.shippingPhone === undefined ? auth.user.shippingPhone : body.shippingPhone || null,
+        shippingStreet: body.shippingStreet === undefined ? auth.user.shippingStreet : body.shippingStreet || null,
+        shippingCity: body.shippingCity === undefined ? auth.user.shippingCity : body.shippingCity || null,
+        shippingState: body.shippingState === undefined ? auth.user.shippingState : body.shippingState || null,
         updatedAt: new Date(),
       })
       .where(eq(users.id, auth.user.id))

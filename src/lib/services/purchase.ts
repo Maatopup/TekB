@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
-import { db, withTransaction, type Tx } from '@/db';
+import { db, isIdempotencyConflict, withTransaction, type Tx } from '@/db';
 import {
   billers,
   pinItems,
@@ -107,10 +107,27 @@ export async function preparePurchase(tenant: Tenant, user: User, input: Purchas
       )
       .limit(1);
     if (!item) throw new ApiError(404, 'Storefront item unavailable', 'not_found');
+    if (item.requiresShipping) {
+      throw new ApiError(
+        422,
+        'This product needs a delivery address. Complete the order from the store page.',
+        'shipping_required',
+      );
+    }
     storefrontItem = item;
     planCode = item.planCode ?? planCode;
     amountKobo = item.price;
     meta.storefrontItemId = item.id;
+    if (input.storefrontVariation && Object.keys(input.storefrontVariation).length > 0) {
+      const groups = item.variationsJson ?? [];
+      for (const [name, value] of Object.entries(input.storefrontVariation)) {
+        const group = groups.find((candidate) => candidate.name === name);
+        if (!group || !group.options.includes(value)) {
+          throw new ApiError(422, `Choose a valid ${name.toLowerCase()} option`, 'invalid_variation');
+        }
+      }
+      meta.storefrontVariation = input.storefrontVariation;
+    }
   }
 
   switch (service) {
@@ -351,6 +368,20 @@ export interface PurchaseResult {
   attempts?: PurchaseAttemptSummary[];
 }
 
+function existingPurchaseResult(existing: typeof transactions.$inferSelect): PurchaseResult {
+  return {
+    transactionId: existing.id,
+    reference: existing.reference,
+    status: existing.status,
+    amountKobo: existing.amount,
+    service: existing.service as ServiceType,
+    message: 'This request was already processed.',
+    providerName: null,
+    duplicate: true,
+    attempts: [],
+  };
+}
+
 export async function purchase(
   tenant: Tenant,
   user: User,
@@ -370,19 +401,7 @@ export async function purchase(
         ),
       )
       .limit(1);
-    if (existing) {
-      return {
-        transactionId: existing.id,
-        reference: existing.reference,
-        status: existing.status,
-        amountKobo: existing.amount,
-        service: existing.service as ServiceType,
-        message: 'This request was already processed.',
-        providerName: null,
-        duplicate: true,
-        attempts: [],
-      };
-    }
+    if (existing) return existingPurchaseResult(existing);
   }
 
   const prepared = await preparePurchase(tenant, user, input);
@@ -415,66 +434,87 @@ export async function purchase(
   const reference = generateReference(SERVICE_PREFIX[prepared.service]);
   const channel = input.channel ?? 'WEB';
 
-  const created = await withTransaction(async (tx) => {
-    await debitWalletTx(tx, {
-      tenantId: tenant.id,
-      userId: user.id,
-      amountKobo: prepared.amountKobo,
-      source: 'PURCHASE',
-      reference: `TXN-${reference}`,
-      description: `${prepared.service} purchase${prepared.planName ? ` · ${prepared.planName}` : ''}`,
-      metadata: { service: prepared.service, recipient: prepared.recipient },
-    });
-
-    const [inserted] = await tx
-      .insert(transactions)
-      .values({
+  let created: typeof transactions.$inferSelect;
+  try {
+    created = await withTransaction(async (tx) => {
+      await debitWalletTx(tx, {
         tenantId: tenant.id,
         userId: user.id,
-        reference,
-        idempotencyKey: input.idempotencyKey ?? null,
-        service: prepared.service,
-        status: 'PENDING',
-        amount: prepared.amountKobo,
-        costPrice: prepared.costKobo,
-        profit: 0,
-        network: prepared.network,
-        recipient: prepared.recipient,
-        recipientName: prepared.recipientName,
-        meterType: prepared.meterType,
-        planCode: prepared.planCode,
-        planName: prepared.planName,
-        billerCode: prepared.billerCode,
-        channel,
-        pinProductId: prepared.pinProduct?.id ?? null,
-        metaJson: { ...prepared.meta },
-      })
-      .returning();
-
-    if (prepared.pinProduct && prepared.pinProduct.source === 'MANUAL') {
-      const allocation = await reservePinTx(tx, tenant.id, prepared.pinProduct.id, inserted.id);
-      await tx
-        .update(transactions)
-        .set({ pinProductId: prepared.pinProduct.id, pinItemId: allocation.itemId })
-        .where(eq(transactions.id, inserted.id));
-      inserted.pinItemId = allocation.itemId;
-      inserted.pinProductId = prepared.pinProduct.id;
-    }
-
-    if (prepared.storefrontItem) {
-      await tx.insert(storefrontOrders).values({
-        tenantId: tenant.id,
-        userId: user.id,
-        itemId: prepared.storefrontItem.id,
-        transactionId: inserted.id,
-        reference: `ORD-${reference}`,
-        amount: prepared.amountKobo,
-        status: 'PENDING',
+        amountKobo: prepared.amountKobo,
+        source: 'PURCHASE',
+        reference: `TXN-${reference}`,
+        description: `${prepared.service} purchase${prepared.planName ? ` · ${prepared.planName}` : ''}`,
+        metadata: { service: prepared.service, recipient: prepared.recipient },
       });
-    }
 
-    return inserted;
-  });
+      const [inserted] = await tx
+        .insert(transactions)
+        .values({
+          tenantId: tenant.id,
+          userId: user.id,
+          reference,
+          idempotencyKey: input.idempotencyKey ?? null,
+          service: prepared.service,
+          status: 'PENDING',
+          amount: prepared.amountKobo,
+          costPrice: prepared.costKobo,
+          profit: 0,
+          network: prepared.network,
+          recipient: prepared.recipient,
+          recipientName: prepared.recipientName,
+          meterType: prepared.meterType,
+          planCode: prepared.planCode,
+          planName: prepared.planName,
+          billerCode: prepared.billerCode,
+          channel,
+          pinProductId: prepared.pinProduct?.id ?? null,
+          metaJson: { ...prepared.meta },
+        })
+        .returning();
+
+      if (prepared.pinProduct && prepared.pinProduct.source === 'MANUAL') {
+        const allocation = await reservePinTx(tx, tenant.id, prepared.pinProduct.id, inserted.id);
+        await tx
+          .update(transactions)
+          .set({ pinProductId: prepared.pinProduct.id, pinItemId: allocation.itemId })
+          .where(eq(transactions.id, inserted.id));
+        inserted.pinItemId = allocation.itemId;
+        inserted.pinProductId = prepared.pinProduct.id;
+      }
+
+      if (prepared.storefrontItem) {
+        await tx.insert(storefrontOrders).values({
+          tenantId: tenant.id,
+          userId: user.id,
+          itemId: prepared.storefrontItem.id,
+          transactionId: inserted.id,
+          reference: `ORD-${reference}`,
+          amount: prepared.amountKobo,
+          status: 'PENDING',
+        });
+      }
+
+      return inserted;
+    });
+  } catch (error) {
+    // Two workers can pass the pre-check at the same time. The unique
+    // (tenant, idempotency_key) index aborts the loser's transaction (so its
+    // wallet debit is rolled back). Return the winner instead of a 500.
+    if (input.idempotencyKey && isIdempotencyConflict(error)) {
+      const [winner] = await db
+        .select()
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.tenantId, tenant.id),
+            eq(transactions.idempotencyKey, input.idempotencyKey),
+          ),
+        )
+        .limit(1);
+      if (winner) return existingPurchaseResult(winner);
+    }
+    throw error;
+  }
 
   /* ----------------------- Manual inventory PINs ------------------------ */
   if (prepared.pinProduct?.source === 'MANUAL') {
@@ -929,6 +969,9 @@ export async function checkLowStock(tenant: Tenant, productId?: string) {
           title: `Low PIN stock: ${product.name}`,
           body: `Only ${available} PIN(s) left. Upload new inventory to avoid stock-outs.`,
           channels: ['IN_APP'],
+          // One alert per stock level per admin; a second sale at the same
+          // level should not send a duplicate notification.
+          metadata: { reference: `LOWSTOCK-${product.id}-${available}` },
         });
       }
     }

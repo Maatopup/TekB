@@ -6,16 +6,71 @@ with a file-based SQLite database; it does **not** need MySQL.
 
 Two archives are provided:
 
-- `tekb-cpanel-deployment.zip` — source ZIP for Terminal/SSH installs.
-- `tekb-cpanel-prebuilt.zip` — includes the production `.next` build, for
-  **cPanel UI only / no Terminal** installs.
+- `tekb-update-existing-site.zip` — full current source, **no** `.next`, `.env`
+  or database. Use this to update an existing installation; it also works for a
+  fresh Terminal/SSH install where you run the build yourself.
+- `tekb-fresh-install.zip` — complete fresh-install package with the production
+  `.next` build and an empty `data/` folder. Use this for a new cPanel account,
+  especially when there is no Terminal.
 
 Upload and extract the one you need into the application root described below.
+For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ---
 
 ## What changed in this build
 
+- **Shared-hosting runtime cleanup.** The app now uses **`better-sqlite3`**, so
+  it runs on **Node.js 20.12+** as well as Node 22. `server.js` is the single
+  HTTP listener; `npm start` runs that same file instead of a second
+  `next start`. First-run setup uses `data/.tekb-setup.lock`, so only one
+  Passenger worker runs migrate/seed and the others wait instead of each
+  spawning `tsx` child processes. `SIGTERM`/`SIGINT` now close keep-alive
+  connections, Next.js and both SQLite handles. The notification SSE timer is
+  cleared on disconnect, and `compress: false` leaves gzip to LiteSpeed.
+  Migration `0015` adds notification dedupe keys, and transactions, payments,
+  commissions, WhatsApp messages and cron runs are safe across workers through
+  WAL + `BEGIN IMMEDIATE` + database unique keys.
+- **TekB Hub and QuicklySIM now authenticate exactly as documented.** Both
+  vendors require a two-step login: `POST /api/user` with
+  `Authorization: Basic base64(email:password)` (TekB Hub uses the dashboard
+  username), then `Authorization: Token {AccessToken}` from the JSON response on
+  `/api/data` and `/api/topup`. The previous build sent the Basic credential to
+  the purchase endpoint, so a successful connection test was followed by
+  `401 Invalid authorization format` on real orders. The access token is cached
+  for 25 minutes, refreshed automatically, and retried once on a 401. Data
+  purchases also send the documented `data_plan` number and `request-id`.
+  Existing providers are upgraded by migration `0014`, so no manual re-entry is
+  needed after deployment; **Test** should now report the issued token and
+  balance.
+- **WhatsApp outbound testing and exact Meta errors.** The read-only
+  **Test Meta connection** result now says it only proves read access. A new
+  **Send test message** button calls Meta's `/messages` endpoint and shows the
+  real HTTP status, Meta error code/subcode/type and `fbtrace_id`, with a fix
+  hint. Common `Authorization Error` (code 190) means the token is expired or
+  lacks `whatsapp_business_messaging`; generate a System User token with the
+  messaging and management scopes and assign it to the WABA and phone number.
+  Recent WhatsApp messages now retain the same error details.
+- **Provider connection tests no longer show a false green tick.** A homepage
+  request only proves DNS/TLS, so the provider test now returns
+  **Credentials not verified** unless an authenticated balance/status endpoint
+  is configured. Configure it directly under **Admin → Providers → Configure →
+  Connection test** (path or full URL, GET or POST). A failed credential check
+  records provider health; an unconfigured test leaves health `UNKNOWN` instead
+  of marking the provider healthy.
+- **Storefront product images can be uploaded from the admin console.**
+  Admin → Storefront now accepts a PNG, JPG or WebP photo from the product
+  editor, previews it before saving, and can replace or remove it later. Images
+  are stored with the tenant assets, served through
+  `/api/storefront/images/<product-id>` with immutable caching, and shown on the
+  landing page, customer store and order confirmation. Maximum size is 4 MB.
+- **WhatsApp replies now send with credentials saved from the admin page.**
+  The Phone number ID is stored in the provider configuration, but the sender
+  previously looked for it only inside the encrypted credentials. Inbound
+  messages were accepted, then every reply failed with
+  “WhatsApp Cloud API is not connected”. The sender now resolves the ID from
+  either location, and Admin → WhatsApp shows the delivery status and Meta error
+  for each recent message.
 - **Purchases are checked before the wallet is debited.** Admin → Providers now
   opens with a **Purchase readiness** panel and, when a provider needs numeric
   network IDs, an amber **Network IDs missing** bar plus an **Add network IDs**
@@ -61,15 +116,21 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 | Requirement | Minimum |
 | --- | --- |
 | cPanel **Setup Node.js App** | Passenger support enabled |
-| Node.js | **22.13 or newer** (22.22 LTS recommended) |
-| Memory | 1 GB available for the Node process/build |
+| Node.js | **20.12 or newer** (22 LTS recommended) |
+| Memory | 512 MB for the Node process; 1 GB for a production build |
 | Disk | ~1.5 GB (dependencies + `.next` build + database) |
 | Access | cPanel File Manager + Setup Node.js App; Terminal optional |
 | Domain | A domain/subdomain with SSL enabled |
 
-> **Important:** TekB uses Node's built-in `node:sqlite` module. Node.js 20 and
-> older will fail with `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite`. Select Node
-> 22.x in cPanel. The included `package.json` declares `"node": ">=22.13.0"`.
+> **Important:** SQLite normally uses **`better-sqlite3`**, a native module.
+> Node.js 20.12+ is required. The install downloads prebuilt Linux binaries for
+> Node 20 and 22; if your host cannot download a compatible prebuilt binary,
+> enable a compiler/build tools in cPanel and run **Run NPM Install** again.
+> On Node **22.13+** the app automatically falls back to Node's built-in
+> `node:sqlite` if `better-sqlite3` is unavailable (for example, when the host's
+> glibc is too old for the vendor prebuild), so installation can still succeed.
+> The included `package.json` declares `"node": ">=20.12.0"` and lists
+> `better-sqlite3` as an optional native dependency.
 
 ---
 
@@ -78,7 +139,7 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 1. In cPanel, open **Setup Node.js App**.
 2. Click **Create Application**.
 3. Use these values:
-   - **Node.js version:** `22.x` (latest available 22 release)
+   - **Node.js version:** `20.x` or `22.x` (22 LTS recommended)
    - **Application mode:** `Production`
    - **Application root:** `tekb` (i.e. `/home/USERNAME/tekb`)
    - **Application URL:** `https://app.yourdomain.com` (a subdomain is recommended)
@@ -87,13 +148,13 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 5. Open **Terminal** (or SSH) and confirm Node:
    ```bash
    node -v
-   # v22.x.x
+   # v20.12+ or v22.x
    ```
 
 Keep the application root **outside `public_html`**. The Node process serves
 the site; do not point a static document root at the source folder.
 
-> **No Terminal?** Use `tekb-cpanel-prebuilt.zip` and keep the mode
+> **No Terminal?** Use `tekb-fresh-install.zip` and keep the mode
 > **Production**; it already contains `.next`. If you use the normal source ZIP,
 > set the mode to **Development** for the initial `Run NPM Install` and
 > `cpanel-setup`, then switch back to **Production** before the final restart.
@@ -105,7 +166,8 @@ the site; do not point a static document root at the source folder.
 ### Option A — cPanel File Manager
 
 1. Open **File Manager** and go to `/home/USERNAME/tekb`.
-2. Upload `tekb-cpanel-deployment.zip`.
+2. Upload `tekb-update-existing-site.zip` for an update, or
+`tekb-fresh-install.zip` for a brand-new install.
 3. Right-click the ZIP → **Extract**.
 4. Confirm `server.js`, `package.json`, `src/`, `drizzle/` and `scripts/` are
    directly inside `/home/USERNAME/tekb` (not inside a nested folder).
@@ -114,11 +176,13 @@ the site; do not point a static document root at the source folder.
 
 ```bash
 cd ~/tekb
-unzip ~/tekb-cpanel-deployment.zip
+unzip ~/tekb-update-existing-site.zip
 ```
 
-The ZIP deliberately excludes `node_modules/`, `.next/`, `data/`, `.env` and
-`.git/`. Those are created on the server.
+The update ZIP deliberately excludes `node_modules/`, `.next/`, `.env` and
+`.git/`; those are created on the server. The fresh-install ZIP includes
+`.next/` and an empty `data/` folder, but still excludes `node_modules/`,
+`.env` and `.git/`.
 
 ---
 
@@ -234,7 +298,7 @@ Activate the cPanel Node virtual environment. cPanel shows the exact path on
 the Setup Node.js App page, typically:
 
 ```bash
-source /home/USERNAME/nodevenv/tekb/22/bin/activate
+source /home/USERNAME/nodevenv/tekb/<node-version>/bin/activate
 ```
 
 Then:
@@ -249,18 +313,21 @@ npm run build:prod
 
 ### Option B — No Terminal (recommended for cPanel UI only)
 
-Use **`tekb-cpanel-prebuilt.zip`** for this path. It already contains the
+Use **`tekb-fresh-install.zip`** for this path. It already contains the
 production `.next` build, so the server does **not** need to compile anything.
 The normal source ZIP also works if you run `cpanel-setup` from the UI (see the
 note at the end of this section).
 
-1. Create the Node.js application in **Production** mode with Node 22, startup
+1. Create the Node.js application in **Production** mode with Node 20.12+ (22 recommended), startup
    file `server.js` (§2).
-2. Upload and extract `tekb-cpanel-prebuilt.zip` into the application root
+2. Upload and extract `tekb-fresh-install.zip` into the application root
    (§3).
 3. Create `.env` in File Manager (§4).
 4. In **Setup Node.js App**, click **Edit** next to the application.
-5. Click **Run NPM Install** and wait for it to finish.
+5. Click **Run NPM Install** and wait for it to finish. If NPM reports a
+   `better-sqlite3` native/prebuild error, that dependency is optional: let the
+   install finish. On Node 22.13+ the app uses built-in `node:sqlite`. (On Node 20
+   the native module must build; see the troubleshooting table.)
 6. Click **Restart**.
 7. Open `https://app.yourdomain.com/api/health`. It must return
    `{"ok":true,...}`. Then open `/login`.
@@ -336,7 +403,9 @@ The included `server.js`:
 
 - listens on cPanel’s `PORT`;
 - runs the production Next.js build;
-- shuts down cleanly on `SIGTERM` / `SIGINT`.
+- uses one HTTP listener only; it does not start a worker, poller or second server;
+- takes a `data/.tekb-setup.lock` lease before first-run setup, so other Passenger workers wait instead of spawning duplicate migration/seed processes;
+- closes idle/keep-alive connections, Next.js and both SQLite handles on `SIGTERM` / `SIGINT`.
 
 ### Verify
 
@@ -423,7 +492,7 @@ cd ~/tekb
 # 1. Back up data/tekb.db and .env first.
 # 2. Stop the app in Setup Node.js App.
 # 3. Upload/extract the new source, preserving .env and data/.
-source /home/USERNAME/nodevenv/tekb/22/bin/activate
+source /home/USERNAME/nodevenv/tekb/<node-version>/bin/activate
 npm ci --include=dev
 npm run db:migrate
 npm run build:prod
@@ -453,9 +522,11 @@ recommended after source updates.
 
 | Symptom | Fix |
 | --- | --- |
-| `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite` | Select Node.js 22.13+ for the app and restart. |
+| `ERR_DLOPEN_FAILED` / `Could not locate the bindings file` / prebuild GLIBC warning | Select Node.js 20.12+ or 22, run **Run NPM Install** again, then restart. On Node 22.13+ the app uses built-in `node:sqlite` if the native module is unavailable. To use native `better-sqlite3` instead, enable build tools or `devtoolset` and reinstall. |
+| `npm error` installing `better-sqlite3` | It is optional. Let NPM finish; on Node 22.13+ the app falls back to `node:sqlite`. Check `setup.log` and restart. On Node 20, the native module must build. |
+| Too many Node processes after restart | Confirm startup file is `server.js` (not `next start`), `AUTO_SETUP` is not triggering on every worker, and `setup.log` does not repeat migration/seed on each start. |
 | `Could not find a production build` | Use the prebuilt ZIP, or run **Run JS Script** → `build` / `cpanel-setup`, then restart. |
-| Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. |
+| Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. If startup says another worker is initializing, wait for `setup.log` and restart once. |
 | `SQLITE_CANTOPEN` / database readonly | Ensure `~/tekb/data` exists and is writable by the cPanel user: `mkdir -p data && chmod -R u+rwX data`. |
 | Login succeeds but redirects to `/login` | Check `APP_URL`, `COOKIE_SECURE=true` with HTTPS, and that the domain matches the application URL. |
 | Emails show `SIMULATED` | Add `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`, verify the sender in Brevo, restart. |
@@ -486,13 +557,15 @@ recommended after source updates.
 
 Two archives are provided:
 
-- **`tekb-cpanel-deployment.zip`** — source archive for Terminal/SSH installs.
-- **`tekb-cpanel-prebuilt.zip`** — same files plus the production `.next`
-  build. Use this for the no-terminal path; no build step is required.
+- **`tekb-update-existing-site.zip`** — full source archive for updating a
+  live site (or a Terminal/SSH install where you run the build yourself).
+- **`tekb-fresh-install.zip`** — complete fresh-install package: the same files
+  plus the production `.next` build and an empty `data/` folder. No build step
+  is required.
 
 ```text
 server.js                 cPanel/Passenger startup file
-package.json              Node 22 engine + scripts
+package.json              Node 20.12+ engine + scripts
 package-lock.json         reproducible install
 next.config.mjs           Next.js config
 src/                      application source
@@ -501,9 +574,13 @@ drizzle/                  SQLite migrations and journal
 public/                   static assets
 .env.example              environment template
 CPANEL_DEPLOYMENT.md      this guide
+FRESH_INSTALL.md          short fresh-install walkthrough
 README.md                 product and developer documentation
-.next/                    prebuilt archive only (cache excluded)
+SHARED_HOSTING_OPTIMIZATION.md  process/memory audit and verification
+.next/                    fresh-install archive only (cache excluded)
+data/                     empty database folder in the fresh-install archive
 ```
 
-Not included: `node_modules/`, `data/`, `.env`, `.git/`, demo database,
-Android project and build caches. The source archive also excludes `.next/`.
+Not included: `node_modules/`, `.env`, `.git/`, demo database, Android project
+and build caches. The update archive also excludes `.next/` and `data/`; the
+fresh-install archive includes an empty `data/` folder.

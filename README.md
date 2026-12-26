@@ -15,7 +15,7 @@ It ships as:
 
 ## 1. Quick start
 
-Requirements: **Node.js 22+**, npm, and a writable `data/` directory. No database server or native compilation is required — the app uses SQLite through Node's built-in `node:sqlite`.
+Requirements: **Node.js 20.12+**, npm, and a writable `data/` directory. SQLite normally uses the `better-sqlite3` native module. On a restricted cPanel host where that native module cannot be installed, Node 22.13+ automatically falls back to the built-in `node:sqlite` driver, using the same database file. No separate database server is needed.
 
 ```bash
 npm install
@@ -29,7 +29,7 @@ Other scripts:
 | Command | Purpose |
 | --- | --- |
 | `npm run build` | Production build |
-| `npm start` | Serve the production build on `0.0.0.0:3000` |
+| `npm start` | Serve the production build through `server.js` (the only HTTP listener) |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Unit tests (money, validation, crypto, signed verification tokens) |
 | `npm run db:generate` | Generate a new Drizzle migration after schema changes |
@@ -52,6 +52,16 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 
 ---
 
+## Runtime model on shared hosting
+
+- **One HTTP listener.** Passenger/LiteSpeed starts `server.js`; that file creates one Node HTTP server and hands requests to Next.js. `npm start` runs the same file, so a manual start cannot create a second `next start` listener.
+- **No background workers or polling timers at boot.** Reconciliation and email-queue draining are triggered by the protected `/api/cron/reconcile` endpoint (cPanel cron). WhatsApp is webhook-driven, not a polling bot process.
+- **Single-flight first-run setup.** A `data/.tekb-setup.lock` lease means only one Passenger worker runs migrations/seeding; other workers wait for the database instead of spawning duplicate `tsx` children.
+- **Graceful shutdown.** `SIGTERM`/`SIGINT` stop accepting requests, drain keep-alive connections, close Next.js, and close both SQLite handles. The notification SSE route clears its interval and timeout on client disconnect.
+- **Cross-worker safety.** The SQLite driver uses WAL, a 15-second busy timeout and `BEGIN IMMEDIATE`; wallet credits, payments, commissions, notification inserts, WhatsApp inbound messages and cron runs all use database-level idempotency keys.
+
+---
+
 ## 2. What is implemented
 
 ### Customer experience
@@ -61,7 +71,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Data / airtime**: network and plan pickers, validation, confirm sheet, live provider result.
 - **Electricity / cable**: the meter or smartcard is verified first and the registered customer name/address is shown before payment. A short-lived signed verification token makes the purchase API refuse unverified payments.
 - **PINs**: recharge and exam PINs from encrypted inventory; recharge PINs use the same network-first checkout as data, can carry the buyer's business name, and print as a branded recharge card on A4 or merge several cards for a 58mm mini printer; each PIN is sold exactly once and revealed on the receipt.
-- **Store**: curated deals that override normal plan pricing.
+- **Store**: a two-column product page with curated deals, product photos, variations and shipped products. Admins upload a PNG/JPG/WebP image in the product editor; the stored image is served from a cacheable `/api/storefront/images/...` route and appears on the landing page and customer store. Shipped orders collect a recipient phone, street address, city and Nigerian state at checkout, and the details are saved to the customer's profile for next time.
 - **Wallet**: reserved-account funding details, copyable account number, full ledger, transfers.
 - **Transactions**: filters, search, pagination and a printable receipt with token/PIN, provider status and refund notice.
 - **Referrals**: unique code/link, share buttons, statistics, commission rules and history.
@@ -76,10 +86,10 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - Customers: search, wallet credit/debit, KYC verification, role, suspend/activate, password reset.
 - KYC review with on-demand, audited ID reveal.
 - Funding/payment log + manual credits with a customer search.
-- **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic / sandbox, encrypted credentials, connection tests, health, and per-service priority/failover matrix. TekB Hub uses its documented Base64 `username:password` Authorization token; QuicklySIM uses standard HTTP Basic `email:password` (standard HTTP Basic is also selectable per provider).
+- **Providers & routing**: connect TekB Hub / Maatopup / QuicklySIM / generic, encrypted credentials, connection tests, health, and per-service priority/failover matrix. A connection test only reports credentials accepted when it calls a configured authenticated endpoint; homepage-only checks are reported as **not verified** and cannot mark a provider healthy. TekB Hub and QuicklySIM follow their published two-step login: `POST /api/user` with `Authorization: Basic base64(email:password)` (TekB Hub uses its dashboard username), then `Authorization: Token {AccessToken}` from the response on data/airtime purchases. The access token is cached until shortly before it expires, refreshed automatically, and retried once if a purchase returns 401.
 - Plans & billers: pricing, cost, margin, activation and archive.
 - PIN inventory: products, encrypted bulk upload, batches and low-stock alerts.
-- Storefront deals, referral rules, support contacts, notification log + broadcasts.
+- Storefront deals, product photo uploads, categories, product variations, shipped order queue with delivery details, referral rules, support contacts, notification log + broadcasts.
 - Brand settings: name, colours (live CSS variables), contact details, SEO, feature toggles, fees, limits, airtime and recharge PIN discounts, maintenance mode, API mode.
 - Platform-only tenant management: create isolated brands, clone catalogue, issue first admin credentials.
 - Audit log of privileged actions.
@@ -91,9 +101,10 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload. Customers see a clean status; provider-by-provider routing stays in the admin console.
 - **Staff alerts**: selling a PIN from uploaded inventory and every automatic provider retry create in-app notifications for active admins/staff, including customer, amount, reference, failure reason and remaining stock.
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
-- **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
+- **Idempotency**: unique transaction idempotency key per tenant, a race-safe duplicate return when two workers submit the same purchase, unique payment/ledger references, duplicate-safe PayVessel webhooks, unique commission keys, and notification dedupe keys so webhook retries cannot send the same alert twice.
 - **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.
-- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Simulated when credentials are absent.
+- **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Admins can post an in-app announcement or queue a durable email broadcast from **Admin → Notifications**. Simulated when credentials are absent.
+- **Email verification**: new self-registered users receive a single-use 24-hour verification link, a dashboard reminder with resend, and a `/verify-email` page. Admin-created staff and installations without a mail provider stay auto-verified so nobody is locked out.
 - **Email template**: responsive, brand-coloured HTML with status badge, transaction details and CTA; preview and test-send from **Admin → Notifications**.
 - **Security**: httpOnly rolling sessions (30 days), CSRF cookie + same-origin checks, rate limits, AES-256-GCM encrypted provider/KYC secrets, bcrypt passwords, signed verification tokens, security headers/CSP, audit logging, tenant scoping on every query.
 - **Stable sessions**: silent rolling refresh every 6–12 h of activity; users are not logged out on navigation, deploys or long-running use.
@@ -114,7 +125,7 @@ src/
   components/            UI system, dashboard/admin shells, purchase flows, feature forms
   db/
     schema.ts            31 Drizzle tables
-    index.ts             sqlite-proxy driver, in-process write mutex, withTransaction
+    index.ts             better-sqlite3 driver, serialised write transactions, shutdown close
   lib/
     providers/           adapter interface, generic HTTP adapter, mock sandbox, presets
     services/            purchase, routing, wallet, pins, referrals, verification,
@@ -128,7 +139,7 @@ android/                 Capacitor Android project
 public/                  icons, manifest assets, service worker
 ```
 
-**Data layer.** SQLite via `node:sqlite` and Drizzle's `sqlite-proxy`. All money is integer **kobo**. Writes are serialised through a single connection with `BEGIN IMMEDIATE`; `withTransaction(tx => …)` must be used for multi-statement mutations.
+**Data layer.** SQLite via `better-sqlite3` and Drizzle's `sqlite-proxy` (with a built-in `node:sqlite` fallback on Node 22.13+ when the native module is unavailable). All money is integer **kobo**. Writes are serialised through one connection with `BEGIN IMMEDIATE`, a 15-second busy timeout and a process-local mutex; `withTransaction(tx => …)` must be used for multi-statement mutations. This keeps wallet/payment operations safe when several Passenger workers share the same database file.
 
 **Provider adapters.** `src/lib/providers/presets.ts` contains default base URLs, endpoint paths and field mappings for each documented provider. Credentials and mapping overrides are entered in **Admin → Providers** and encrypted before storage. Because the three provider docs are partly login-gated, a **generic JSON adapter** with editable endpoint paths/mappings and a **mock adapter** cover every flow end-to-end.
 
@@ -164,9 +175,11 @@ Per-tenant PayVessel keys are managed through the provider record (adapter `payv
 - Configure **Admin → WhatsApp bot** with the Cloud API phone-number ID, business account ID, access token, app secret and verify token.
 - Callback URL: `https://<your-domain>/api/webhooks/whatsapp`; use the same verify token in Meta. The page shows the exact URL and token to paste, and warns if the deployment still points at localhost (Meta cannot reach that).
 - In Meta → WhatsApp → Configuration, subscribe the app to the **messages** field; without that subscription Meta accepts the webhook but never delivers customer chats.
-- Saving with the bot switched on now refuses to activate until the Phone number ID, access token and app secret are present. **Test Meta connection** checks the saved credentials against Graph and reports the exact Meta error.
+- Saving with the bot switched on now refuses to activate until the Phone number ID, access token and app secret are present. **Test Meta connection** proves only that the token can read the phone number; **Send test message** calls Meta's `/messages` endpoint and is the only reliable proof that the token has `whatsapp_business_messaging` permission. Both report the exact Meta error code, subcode and trace ID, with a fix hint for common errors (expired token, missing permission, test-number allow list, 24-hour window).
+- Use a Meta **System User token** with `whatsapp_business_messaging` and `whatsapp_business_management`, assigned to the WhatsApp Business Account and phone number. The app strips an accidental `Bearer ` prefix or surrounding quotes from a pasted token.
 - If the bot is active but credentials are missing, notification delivery reports a failure instead of silently pretending to send a WhatsApp message.
 - The bot identifies customers by their WhatsApp number, shows a menu (data, airtime, balance, history, support, funding, referrals) and executes purchases through the same purchase service and wallet.
+- Inbound Meta message IDs are claimed atomically against a unique `(tenant_id, message_id)` index, so webhook retries and concurrent deliveries never duplicate a bot reply or a purchase.
 - Add the bot's WhatsApp number, support phone, email and hours on the same page; they are included in every menu and support reply, and in the admin dashboard's WhatsApp card.
 - The **transaction console** on that page drives the real bot for the admin's own number or a demo/customer number, so a live purchase can be completed from the site without WhatsApp.
 - Unregistered numbers receive the registration URL for the resolved tenant.
@@ -234,7 +247,7 @@ Increment `versionCode` / `versionName` in `android/app/build.gradle` for every 
 
 ## 8. Multi-tenant operations
 
-- Create tenants at **Admin → Tenants** as the platform owner. Each gets an isolated admin, wallet, sandbox provider, cloned catalogue and default commission rule. The first admin's email and one-time temporary password are shown once on creation — hand them over securely and ask the admin to change the password.
+- Create tenants at **Admin → Tenants** as the platform owner. Each gets an isolated admin, wallet, cloned catalogue, a disabled placeholder provider mapping and a default commission rule. The first admin's email and one-time temporary password are shown once on creation — hand them over securely and ask the admin to change the password.
 - Until DNS is connected, the new brand's team signs in at `/t/<slug>` (for example `/t/smoketwo`) or with `?tenant=<slug>`. The choice is remembered in the `tekb-tenant` cookie, and sessions never cross brands: signing in on one tenant does not grant access to another.
 - Resolve a tenant by:
   - custom domain (`brand.com`, CNAME to the deployment),
@@ -267,8 +280,8 @@ Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **pe
 
 ## 10. Deployment notes
 
-- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 22.13+, startup file `server.js`, and keep the application root outside `public_html`. For a cPanel account without Terminal, upload `deploy/tekb-cpanel-prebuilt.zip` and use the **Run NPM Install** / **Run JS Script** buttons; no build step is needed.
-- The app is a standard Next.js server app (`npm run build && npm start`). Use a persistent disk for SQLite, or point the data layer at a managed database before scaling horizontally.
+- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 20.12+ (22 LTS recommended), startup file `server.js`, and keep the application root outside `public_html`. For a cPanel account without Terminal, upload `deploy/tekb-fresh-install.zip` and use the **Run NPM Install** / **Run JS Script** buttons; no build step is needed. See [SHARED_HOSTING_OPTIMIZATION.md](./SHARED_HOSTING_OPTIMIZATION.md) for the process/memory audit and verification results.
+- The app is a standard Next.js server app (`npm run build && npm start`). `server.js` is the only listener; it does not start background workers or duplicate HTTP servers. Use a persistent disk for SQLite. Do not enable Passenger multiple-process scaling for this deployment: one app process is intended, while the DB design (WAL + `BEGIN IMMEDIATE`) still protects against a second worker during a restart overlap.
 - Schedule `POST /api/cron/reconcile` every minute with `Authorization: Bearer $CRON_SECRET` (or use a platform cron) so pending orders settle/refund.
 - Put a TLS-terminating proxy in front; forward `Host` and `X-Forwarded-Host` unchanged so tenant resolution works.
 - Add wildcard DNS (`*.your-domain.com`) for subdomain tenants and CNAMEs for custom domains.

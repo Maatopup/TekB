@@ -86,7 +86,6 @@ function networkCodeStatus(provider: Provider): number {
   return NETWORK_KEYS.filter((network) => Boolean(codes[network]?.trim())).length;
 }
 const ADAPTERS = [
-  { value: 'mock', label: 'Sandbox simulator (mock)', kind: 'VTU' },
   { value: 'tekbhub', label: 'TekB Hub', kind: 'VTU' },
   { value: 'maatopup', label: 'Maatopup', kind: 'VTU' },
   { value: 'quicklysim', label: 'QuicklySIM', kind: 'VTU' },
@@ -221,11 +220,13 @@ export function ProvidersClient() {
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(true);
 
   const [networkCodes, setNetworkCodes] = useState<Record<string, string>>({});
+  const [testEndpoint, setTestEndpoint] = useState('');
+  const [testMethod, setTestMethod] = useState('GET');
 
   const [form, setForm] = useState({
     name: '',
     slug: '',
-    adapterKey: 'mock',
+    adapterKey: 'tekbhub',
     baseUrl: '',
     config: '{}',
     services: ['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'RECHARGE_PIN', 'EXAM_PIN'],
@@ -264,10 +265,12 @@ export function ProvidersClient() {
   function openAdd() {
     setError(null);
     setNetworkCodes({});
+    setTestEndpoint('');
+    setTestMethod('GET');
     setForm({
       name: '',
       slug: '',
-      adapterKey: 'mock',
+      adapterKey: 'tekbhub',
       baseUrl: '',
       config: '{}',
       services: [...SERVICES],
@@ -279,6 +282,8 @@ export function ProvidersClient() {
   function openConfig(provider: Provider) {
     const config = (provider.configJson ?? {}) as Record<string, unknown>;
     setNetworkCodes(networkCodesFrom(config));
+    setTestEndpoint(String(config.testEndpoint ?? ''));
+    setTestMethod(String(config.testMethod ?? 'GET').toUpperCase());
     setEditing(provider);
     setError(null);
     setForm((current) => ({
@@ -288,7 +293,7 @@ export function ProvidersClient() {
     }));
   }
 
-  function mergedConfig(base: string): Record<string, unknown> {
+  function mergedConfig(base: string, includeConnectionTest = true): Record<string, unknown> {
     const parsed = JSON.parse(base || '{}') as Record<string, unknown>;
     const codes = Object.fromEntries(
       Object.entries(networkCodes)
@@ -297,6 +302,12 @@ export function ProvidersClient() {
     );
     if (Object.keys(codes).length > 0) {
       parsed.networkCodes = { ...((parsed.networkCodes as Record<string, string>) ?? {}), ...codes };
+    }
+    if (includeConnectionTest) {
+      const endpoint = testEndpoint.trim();
+      if (endpoint) parsed.testEndpoint = endpoint;
+      else delete parsed.testEndpoint;
+      parsed.testMethod = testMethod;
     }
     return parsed;
   }
@@ -314,6 +325,8 @@ export function ProvidersClient() {
       ...((current.networkCodes as Record<string, string>) ?? {}),
       ...networkCodes,
     };
+    setTestEndpoint(String(defaults.testEndpoint ?? ''));
+    setTestMethod(String(defaults.testMethod ?? 'GET').toUpperCase());
     setForm((value) => ({
       ...value,
       config: JSON.stringify(
@@ -331,7 +344,7 @@ export function ProvidersClient() {
     setError(null);
     let parsedConfig: Record<string, unknown>;
     try {
-      parsedConfig = mergedConfig(form.config);
+      parsedConfig = mergedConfig(form.config, false);
     } catch {
       setError('Config must be valid JSON');
       return;
@@ -354,7 +367,7 @@ export function ProvidersClient() {
       });
       toast({ title: 'Provider connected', tone: 'success' });
       setAddOpen(false);
-      setForm({ name: '', slug: '', adapterKey: 'mock', baseUrl: '', config: '{}', services: [...SERVICES], credentials: {} });
+      setForm({ name: '', slug: '', adapterKey: 'tekbhub', baseUrl: '', config: '{}', services: [...SERVICES], credentials: {} });
       void load();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Could not add provider');
@@ -382,6 +395,10 @@ export function ProvidersClient() {
           baseUrl: editing.baseUrl ?? '',
           status: editing.status,
           config: parsedConfig,
+          // Saving corrected credentials/endpoints should clear the stale red
+          // failure banner immediately; the next test or sale records fresh
+          // health.
+          resetHealth: true,
           ...(Object.values(credentialsFor(editing.adapterKey, form.credentials)).some(Boolean)
             ? { credentials: credentialsFor(editing.adapterKey, form.credentials) }
             : {}),
@@ -400,11 +417,16 @@ export function ProvidersClient() {
   async function testProvider(provider: Provider) {
     setBusyId(provider.id);
     try {
-      const data = await api<{ result: { ok: boolean; message: string; latencyMs?: number } }>(`/api/admin/providers/${provider.id}/test`, { method: 'POST' });
+      const data = await api<{ result: { ok: boolean; verified?: boolean; message: string; latencyMs?: number } }>(`/api/admin/providers/${provider.id}/test`, { method: 'POST' });
+      const unverified = data.result.verified === false;
       toast({
-        title: data.result.ok ? 'Provider reachable' : 'Provider check failed',
+        title: unverified
+          ? 'Credentials not verified'
+          : data.result.ok
+            ? 'Credentials accepted'
+            : 'Provider check failed',
         description: `${data.result.message}${data.result.latencyMs ? ` (${data.result.latencyMs}ms)` : ''}`,
-        tone: data.result.ok ? 'success' : 'error',
+        tone: unverified ? 'warning' : data.result.ok ? 'success' : 'error',
       });
       void load();
     } catch (err) {
@@ -864,6 +886,45 @@ export function ProvidersClient() {
                 <option value="MAINTENANCE">Maintenance</option>
               </Select>
             </Field>
+            <div className="rounded-xl border border-ink-200 bg-ink-50/50 p-3">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-ink-500">Connection test</p>
+              <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-500">
+                The test must call an authenticated balance, status or sign-in endpoint. A homepage
+                URL only proves the domain is online. TekB Hub and QuicklySIM sign in at
+                <code className="mx-1">POST /api/user</code> and only pass when an AccessToken is
+                returned.
+              </p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_110px]">
+                <Field
+                  label="Authenticated test / sign-in endpoint"
+                  htmlFor="e-test-endpoint"
+                  hint="Path or full URL, e.g. /api/user or /api/v1/balance"
+                >
+                  <Input
+                    id="e-test-endpoint"
+                    value={testEndpoint}
+                    onChange={(event) => setTestEndpoint(event.target.value)}
+                    placeholder="/api/v1/balance"
+                  />
+                </Field>
+                <Field label="Method" htmlFor="e-test-method">
+                  <Select
+                    id="e-test-method"
+                    value={testMethod}
+                    onChange={(event) => setTestMethod(event.target.value)}
+                  >
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                  </Select>
+                </Field>
+              </div>
+              {!testEndpoint.trim() || testEndpoint.trim() === '/' ? (
+                <p className="mt-2 text-[10.5px] font-semibold text-amber-700">
+                  No authenticated endpoint is set, so the connection test will report “Credentials
+                  not verified” instead of a false green tick.
+                </p>
+              ) : null}
+            </div>
             <NetworkCodeFields
               values={networkCodes}
               required={editing.adapterKey === 'maatopup'}

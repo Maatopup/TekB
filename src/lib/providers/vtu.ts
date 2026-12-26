@@ -19,6 +19,7 @@ import {
   postJson,
   resolveUrl,
 } from './base';
+import { getProviderSessionToken, requestWithProviderAuth } from './session-auth';
 
 /**
  * Config-driven adapter used by the TekBHub, Maatopup and QuicklySIM presets
@@ -26,6 +27,18 @@ import {
  * logged-in account, endpoint paths, auth headers and field names are all
  * editable per tenant from the admin dashboard — no code change required.
  */
+/** A homepage request can only prove DNS/TLS; it never validates credentials. */
+export function isUnauthenticatedTestPath(path: string | null | undefined): boolean {
+  const value = String(path ?? '').trim();
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.pathname === '/' || url.pathname === '';
+  } catch {
+    return value === '/';
+  }
+}
+
 export class VtuProviderAdapter extends BaseProviderAdapter {
   constructor(
     public key: string,
@@ -78,11 +91,31 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
         errorCode: 'endpoint_missing',
       };
     }
-    const headers = buildAuthHeaders(credentials, config);
     const body = buildRequestBody(request, config);
-    const result = await postJson(url, body, headers, timeoutMs);
+    const auth = await requestWithProviderAuth(provider, credentials, config, {
+      url,
+      method: 'POST',
+      body,
+      timeoutMs,
+    });
     const mappings = (config.mappings ?? {}) as ProviderMappings;
 
+    if (!auth.response) {
+      // A rejected dashboard login can never succeed on retry, so fail
+      // definitively and let the wallet be refunded instead of leaving the
+      // customer's order hanging in UNKNOWN.
+      const rejected = auth.authStatus === 401 || auth.authStatus === 403;
+      return {
+        outcome: rejected ? 'FAILED' : 'UNKNOWN',
+        message: `${auth.authError ?? 'Provider authentication failed'}. Open Admin → Providers → Configure, save the dashboard login details and test the connection.`,
+        httpStatus: auth.authStatus ?? 0,
+        latencyMs: auth.authLatencyMs ?? 0,
+        definitive: rejected,
+        errorCode: 'provider_auth_failed',
+        raw: { error: auth.authError },
+      };
+    }
+    const result = auth.response;
     if (result.error) {
       return {
         outcome: 'UNKNOWN',
@@ -108,7 +141,6 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
     const verifyPath = perService[request.service] ?? (config.verifyEndpoint as string) ?? '/api/v1/verify';
     const base = (provider.baseUrl ?? '').replace(/\/$/, '');
     const url = /^https?:\/\//i.test(verifyPath) ? verifyPath : `${base}${verifyPath}`;
-    const headers = buildAuthHeaders(credentials, config);
     const mappings = (config.mappings ?? {}) as ProviderMappings;
 
     const canonical = {
@@ -143,7 +175,20 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       body.meter_type ??= canonical.meterType;
     }
 
-    const response = await postJson(url, body, headers, timeoutMs);
+    const auth = await requestWithProviderAuth(provider, credentials, config, {
+      url,
+      method: 'POST',
+      body,
+      timeoutMs,
+    });
+    if (!auth.response) {
+      return {
+        success: false,
+        message: auth.authError ?? 'Provider authentication failed',
+        raw: { error: auth.authError },
+      };
+    }
+    const response = auth.response;
     if (response.error) {
       return { success: false, message: response.error, raw: { error: response.error } };
     }
@@ -193,19 +238,63 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
 
     const token = credentials.token ?? credentials.apiKey ?? credentials.publicKey ?? '';
     const authType = (config.authType as string | undefined) ?? 'bearer';
-    const usesBasicAuth = authType === 'basic' || authType === 'basic-token';
-    const hasBasicCredentials = Boolean(credentials.username || credentials.email || credentials.password || token);
-    if (authType !== 'none' && (usesBasicAuth ? !hasBasicCredentials : !token)) {
+    const usesBasicAuth =
+      authType === 'basic' || authType === 'basic-token' || authType === 'session-token';
+    const canUseBasic = Boolean((credentials.username || credentials.email) && credentials.password);
+    const usesAutoAuth = authType === 'auto';
+    const hasCredentials = authType === 'session-token'
+      ? canUseBasic
+      : usesBasicAuth
+        ? Boolean(credentials.username || credentials.email || credentials.password || token)
+        : usesAutoAuth
+          ? Boolean(token || canUseBasic)
+          : Boolean(token);
+    if (authType !== 'none' && !hasCredentials) {
       return {
         ok: false,
-        message: usesBasicAuth
+        message: usesBasicAuth || usesAutoAuth
           ? 'Add the provider login details first, then run the connection test.'
           : 'Add the provider API key first, then run the connection test.',
         latencyMs: 0,
       };
     }
 
-    const testPath = (config.testEndpoint as string) ?? '/';
+    // Session-token providers have no useful API-key check: the documented
+    // authentication step *is* POST /api/user with Basic email:password. A
+    // successful exchange proves the exact credentials used by purchases.
+    if (authType === 'session-token') {
+      const session = await getProviderSessionToken(provider, credentials, config, {
+        force: true,
+        timeoutMs: 10_000,
+      });
+      if (!session.token) {
+        return {
+          ok: false,
+          message: session.error ?? 'The provider did not issue an access token.',
+          latencyMs: session.latencyMs,
+        };
+      }
+      return {
+        ok: true,
+        verified: true,
+        message: `Dashboard login accepted and an access token was issued${
+          session.balance ? ` (balance ₦${session.balance})` : ''
+        }. Purchases will use Authorization: ${String(config.tokenHeaderPrefix ?? 'Token')} {AccessToken}.`,
+        latencyMs: session.latencyMs,
+      };
+    }
+
+    const testPath = String(config.testEndpoint ?? '').trim();
+    if (isUnauthenticatedTestPath(testPath)) {
+      return {
+        ok: false,
+        verified: false,
+        message:
+          'Credentials were not verified. This provider has no authenticated test endpoint configured, and a homepage request cannot validate the login details. Add a balance or status endpoint under Configure → Connection test, then test again.',
+        latencyMs: 0,
+      };
+    }
+
     const url = testPath.startsWith('http')
       ? testPath
       : `${provider.baseUrl.replace(/\/$/, '')}${testPath.startsWith('/') ? '' : '/'}${testPath}`;
@@ -235,9 +324,12 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
       };
     }
     if (result.status === 403) {
+      // Vendors use 403 for a rejected/ malformed Authorization header, not
+      // just for a permission problem. Treat it as a failed test so the admin
+      // sees the problem instead of a false green tick.
       return {
         ok: false,
-        message: `The ${usesBasicAuth ? 'login details were' : 'API key was'} accepted but access is forbidden (HTTP 403)${suffix}`,
+        message: `The provider rejected the ${usesBasicAuth || usesAutoAuth ? 'credentials' : 'API key'} (HTTP 403)${suffix}. Check the Authorization format and the saved token.`,
         latencyMs: result.latencyMs,
       };
     }
@@ -262,26 +354,19 @@ export class VtuProviderAdapter extends BaseProviderAdapter {
         latencyMs: result.latencyMs,
       };
     }
-    if (testPath === '/' || testPath === '') {
-      // A homepage request proves DNS/TLS only. Never claim the credentials
-      // were accepted from an unauthenticated marketing page.
-      return {
-        ok: true,
-        message: `Base URL is reachable (${url}), but this homepage check does not verify the ${usesBasicAuth ? 'login details' : 'API key'} or purchase endpoints. Set a testEndpoint to an authenticated balance/status endpoint to validate credentials.`,
-        latencyMs: result.latencyMs,
-      };
-    }
     if (result.status >= 400) {
       // 400/405/422 from an auth-gated endpoint means the token got past
       // authentication and the provider is complaining about the test payload.
       return {
         ok: true,
+        verified: true,
         message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
         latencyMs: result.latencyMs,
       };
     }
     return {
       ok: true,
+      verified: true,
       message: `API reachable and the ${usesBasicAuth ? 'login details were' : 'API key was'} accepted (HTTP ${result.status})${suffix}`,
       latencyMs: result.latencyMs,
     };

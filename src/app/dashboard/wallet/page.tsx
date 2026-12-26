@@ -4,7 +4,7 @@ import { db } from '@/db';
 import { payments, walletLedger } from '@/db/schema';
 import { getAuth } from '@/lib/auth';
 import { getWalletForUser } from '@/lib/services/wallet';
-import { getPayVesselProvider, getReservedAccount } from '@/lib/services/payvessel';
+import { getPayVesselProvider, getReservedAccount, isPayVesselLiveReady } from '@/lib/services/payvessel';
 import { formatNaira } from '@/lib/money';
 import { formatDateTime } from '@/lib/format';
 import { PageHeader } from '@/components/page-header';
@@ -61,7 +61,9 @@ export default async function WalletPage() {
         <FundingCard
           balance={wallet.balance}
           verified={auth.user.kycStatus === 'VERIFIED'}
-          providerReady={Boolean(provider)}
+          providerReady={isPayVesselLiveReady(provider)}
+          providerConfigured={Boolean(provider)}
+          providerStatus={provider?.status ?? null}
           account={
             account
               ? {

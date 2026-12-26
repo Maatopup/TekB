@@ -79,7 +79,7 @@ export const NETWORK_META: Record<
     color: '#FFCC00',
     bg: 'bg-[#FFCC00]',
     text: 'text-[#111]',
-    prefixes: ['0803', '0806', '0703', '0706', '0813', '0816', '0810', '0814', '0903', '0906', '0913', '0916', '0704'],
+    prefixes: ['0803', '0806', '0703', '0704', '0706', '0707', '0709', '0810', '0813', '0814', '0816', '0903', '0906', '0913', '0916', '0917'],
   },
   GLO: {
     label: 'Glo',
@@ -93,7 +93,7 @@ export const NETWORK_META: Record<
     color: '#E40000',
     bg: 'bg-[#E40000]',
     text: 'text-white',
-    prefixes: ['0802', '0808', '0708', '0812', '0701', '0902', '0901', '0904', '0907', '0912'],
+    prefixes: ['0802', '0808', '0701', '0708', '0812', '0901', '0902', '0904', '0907', '0911', '0912'],
   },
   '9MOBILE': {
     label: '9mobile',
@@ -103,6 +103,48 @@ export const NETWORK_META: Record<
     prefixes: ['0809', '0817', '0818', '0908', '0909'],
   },
 };
+
+export const NIGERIAN_STATES = [
+  'Abia',
+  'Adamawa',
+  'Akwa Ibom',
+  'Anambra',
+  'Bauchi',
+  'Bayelsa',
+  'Benue',
+  'Borno',
+  'Cross River',
+  'Delta',
+  'Ebonyi',
+  'Edo',
+  'Ekiti',
+  'Enugu',
+  'FCT - Abuja',
+  'Gombe',
+  'Imo',
+  'Jigawa',
+  'Kaduna',
+  'Kano',
+  'Katsina',
+  'Kebbi',
+  'Kogi',
+  'Kwara',
+  'Lagos',
+  'Nasarawa',
+  'Niger',
+  'Ogun',
+  'Ondo',
+  'Osun',
+  'Oyo',
+  'Plateau',
+  'Rivers',
+  'Sokoto',
+  'Taraba',
+  'Yobe',
+  'Zamfara',
+] as const;
+
+export type NigerianState = (typeof NIGERIAN_STATES)[number];
 
 export const TRANSACTION_STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REVERSED'] as const;
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
@@ -135,6 +177,8 @@ export type Channel = (typeof CHANNELS)[number];
 
 export const NOTIFICATION_EVENTS = {
   WELCOME: 'welcome',
+  EMAIL_VERIFICATION: 'auth.verify_email',
+  EMAIL_VERIFIED: 'auth.email_verified',
   KYC_SUBMITTED: 'kyc.submitted',
   KYC_APPROVED: 'kyc.approved',
   KYC_REJECTED: 'kyc.rejected',
@@ -164,8 +208,8 @@ export const PROVIDER_PRESETS = [
     name: 'TekB Hub',
     docsUrl: 'https://tekbhub.com/user/api-docs',
     kind: 'VTU',
-    authType: 'basic-token' as const,
-    description: 'TekB Hub VTU API — data, airtime, bills and PINs.',
+    authType: 'session-token' as const,
+    description: 'TekB Hub VTU API — POST /api/user with Basic username:password, then Authorization: Token {AccessToken}.',
   },
   {
     adapterKey: 'maatopup',
@@ -180,8 +224,8 @@ export const PROVIDER_PRESETS = [
     name: 'QuicklySIM',
     docsUrl: 'https://quicklysim.com/user/api-docs',
     kind: 'VTU',
-    authType: 'basic' as const,
-    description: 'QuicklySIM SIM automation API for data and airtime.',
+    authType: 'session-token' as const,
+    description: 'QuicklySIM API — POST /api/user with Basic email:password, then Authorization: Token {AccessToken} for data and airtime.',
   },
   {
     adapterKey: 'payvessel',
@@ -190,14 +234,6 @@ export const PROVIDER_PRESETS = [
     kind: 'PAYMENT',
     authType: 'header-pair' as const,
     description: 'PayVessel customer reserved accounts & wallet funding webhooks.',
-  },
-  {
-    adapterKey: 'mock',
-    name: 'Sandbox Simulator',
-    docsUrl: '/docs#sandbox',
-    kind: 'VTU',
-    authType: 'api-key' as const,
-    description: 'Deterministic sandbox provider for demos and failover testing.',
   },
 ] as const;
 

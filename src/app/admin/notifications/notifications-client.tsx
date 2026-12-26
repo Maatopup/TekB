@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Eye, Mail, MailCheck, MessageSquare, Send, Smartphone } from 'lucide-react';
+import { Bell, BellPlus, Eye, Mail, MailCheck, Megaphone, MessageSquare, Send, Smartphone } from 'lucide-react';
 import { api, ApiClientError } from '@/lib/client';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
@@ -23,6 +23,8 @@ interface LogRow {
   lastName: string | null;
   email: string | null;
 }
+
+type ComposerMode = 'in-app' | 'email' | 'broadcast';
 
 interface EmailStatus {
   provider: 'brevo' | 'smtp' | 'none';
@@ -46,6 +48,7 @@ export function AdminNotificationsClient() {
   const [channel, setChannel] = useState('');
   const [status, setStatus] = useState('');
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<ComposerMode>('in-app');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ segment: 'all', title: '', body: '', push: true, email: false, inApp: true });
@@ -117,31 +120,64 @@ export function AdminNotificationsClient() {
     }
   }
 
+  function openComposer(nextMode: ComposerMode) {
+    setMode(nextMode);
+    setError(null);
+    setForm({
+      segment: 'all',
+      title: '',
+      body: '',
+      inApp: nextMode !== 'email',
+      email: nextMode !== 'in-app',
+      push: false,
+    });
+    setOpen(true);
+  }
+
   async function send() {
     setBusy(true);
     setError(null);
     try {
-      const channels = [
-        ...(form.inApp ? ['IN_APP'] : []),
-        ...(form.email ? ['EMAIL'] : []),
-        ...(form.push ? ['PUSH'] : []),
-      ];
-      const data = await api<{ sent: number }>('/api/admin/notifications', {
-        method: 'POST',
-        json: { segment: form.segment, title: form.title, body: form.body, channels },
-      });
-      toast({ title: `Broadcast sent to ${data.sent} customers`, tone: 'success' });
+      if (mode === 'email') {
+        const data = await api<{ queued: number }>('/api/admin/notifications/email-broadcast', {
+          method: 'POST',
+          json: { segment: form.segment, subject: form.title, body: form.body },
+        });
+        toast({
+          title: `Email broadcast queued for ${data.queued} customers`,
+          description: 'Delivery is running in the background. The log updates as each email is sent.',
+          tone: 'success',
+        });
+      } else {
+        const channels = mode === 'in-app'
+          ? ['IN_APP']
+          : [
+              ...(form.inApp ? ['IN_APP'] : []),
+              ...(form.email ? ['EMAIL'] : []),
+              ...(form.push ? ['PUSH'] : []),
+            ];
+        const data = await api<{ sent: number }>('/api/admin/notifications', {
+          method: 'POST',
+          json: { segment: form.segment, title: form.title, body: form.body, channels },
+        });
+        toast({
+          title: mode === 'in-app' ? `In-app notification posted to ${data.sent} customers` : `Broadcast sent to ${data.sent} customers`,
+          tone: 'success',
+        });
+      }
       setOpen(false);
       setForm((f) => ({ ...f, title: '', body: '' }));
       void load();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Could not send broadcast');
+      setError(err instanceof ApiClientError ? err.message : 'Could not send notification');
     } finally {
       setBusy(false);
     }
   }
 
   const providerLabel = emailStatus?.provider === 'brevo' ? 'Brevo' : emailStatus?.provider === 'smtp' ? 'SMTP fallback' : 'Simulated';
+  const hasChannel = form.inApp || form.email || form.push;
+  const canSend = form.title.trim().length >= 2 && form.body.trim().length >= 2 && (mode !== 'broadcast' || hasChannel);
 
   return (
     <div>
@@ -174,10 +210,14 @@ export function AdminNotificationsClient() {
           </select>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="input h-9 w-[130px] text-[11.5px]">
             <option value="">All statuses</option>
-            {['PENDING', 'SENT', 'SIMULATED', 'FAILED'].map((value) => <option key={value} value={value}>{value.toLowerCase()}</option>)}
+            {['PENDING', 'QUEUED', 'SENDING', 'SENT', 'SIMULATED', 'FAILED'].map((value) => <option key={value} value={value}>{value.toLowerCase()}</option>)}
           </select>
         </div>
-        <Button size="sm" onClick={() => { setOpen(true); setError(null); }}><Send className="h-3.5 w-3.5" /> Send broadcast</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => openComposer('email')}><Mail className="h-3.5 w-3.5" /> Broadcast email</Button>
+          <Button size="sm" variant="outline" onClick={() => openComposer('broadcast')}><Megaphone className="h-3.5 w-3.5" /> Custom broadcast</Button>
+          <Button size="sm" onClick={() => openComposer('in-app')}><BellPlus className="h-3.5 w-3.5" /> Post in-app</Button>
+        </div>
       </div>
 
       <div className="card overflow-hidden">
@@ -224,9 +264,23 @@ export function AdminNotificationsClient() {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Send a broadcast"
-        description="Reaches up to 500 active customers per send."
-        footer={<><Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button><Button onClick={send} loading={busy}><Send className="h-3.5 w-3.5" /> Send broadcast</Button></>}
+        title={mode === 'email' ? 'Broadcast an email' : mode === 'in-app' ? 'Post an in-app notification' : 'Send a custom broadcast'}
+        description={
+          mode === 'email'
+            ? 'Queues a branded email to every active customer who has email notifications enabled.'
+            : mode === 'in-app'
+              ? 'Posts an announcement to each customer’s notification bell and notifications page.'
+              : 'Choose the exact channels for this announcement.'
+        }
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
+            <Button onClick={send} loading={busy} disabled={!canSend}>
+              {mode === 'email' ? <Mail className="h-3.5 w-3.5" /> : mode === 'in-app' ? <BellPlus className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
+              {mode === 'email' ? 'Queue email broadcast' : mode === 'in-app' ? 'Post notification' : 'Send broadcast'}
+            </Button>
+          </>
+        }
       >
         <div className="space-y-3">
           <Field label="Audience" htmlFor="b-segment">
@@ -237,13 +291,23 @@ export function AdminNotificationsClient() {
               <option value="admins">Admins only</option>
             </Select>
           </Field>
-          <Field label="Title" htmlFor="b-title"><Input id="b-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Weekend data promo" /></Field>
-          <Field label="Message" htmlFor="b-body"><textarea id="b-body" rows={4} className="input" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
-          <div className="flex flex-wrap gap-3 text-[11.5px] text-ink-700">
-            <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.inApp} onChange={(e) => setForm({ ...form, inApp: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> In-app</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.email} onChange={(e) => setForm({ ...form, email: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> Email</label>
-            <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.push} onChange={(e) => setForm({ ...form, push: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> Push</label>
-          </div>
+          <Field label={mode === 'email' ? 'Email subject' : 'Title'} htmlFor="b-title">
+            <Input id="b-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={mode === 'email' ? 'Weekend data promo' : 'Scheduled maintenance'} />
+          </Field>
+          <Field label="Message" htmlFor="b-body"><textarea id="b-body" rows={5} className="input" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
+          {mode === 'broadcast' ? (
+            <div className="flex flex-wrap gap-3 text-[11.5px] text-ink-700">
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.inApp} onChange={(e) => setForm({ ...form, inApp: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> In-app</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.email} onChange={(e) => setForm({ ...form, email: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> Email</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={form.push} onChange={(e) => setForm({ ...form, push: e.target.checked })} className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600" /> Push</label>
+            </div>
+          ) : (
+            <p className="rounded-lg bg-ink-50 px-3 py-2 text-[10.5px] leading-relaxed text-ink-600">
+              {mode === 'email'
+                ? 'Only customers with “Email notifications” enabled receive this. Delivery is queued and the log below shows the result for each recipient.'
+                : 'Everyone selected receives this in their notification bell. No email is sent.'}
+            </p>
+          )}
           {error ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] text-rose-700">{error}</p> : null}
         </div>
       </Modal>

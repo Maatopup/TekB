@@ -15,6 +15,24 @@ export async function GET() {
   const encoder = new TextEncoder();
   let closed = false;
 
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let polling = false;
+
+  const close = (controller?: ReadableStreamDefaultController<Uint8Array>) => {
+    if (closed) return;
+    closed = true;
+    if (timer) clearInterval(timer);
+    if (closeTimer) clearTimeout(closeTimer);
+    timer = null;
+    closeTimer = null;
+    try {
+      controller?.close();
+    } catch {
+      /* already closed */
+    }
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: string, data: unknown) => {
@@ -36,8 +54,12 @@ export async function GET() {
       send('ready', { unread: Number(initial?.count ?? 0) });
 
       let lastSeen = new Date(Date.now() - 5000);
-      const timer = setInterval(async () => {
-        if (closed) return;
+      timer = setInterval(async () => {
+        // A slow DB query must not stack another poll on top of the previous
+        // one; stacked handlers were a source of memory growth and duplicate
+        // SSE events on shared hosting.
+        if (closed || polling) return;
+        polling = true;
         try {
           const rows = await db
             .select()
@@ -59,25 +81,18 @@ export async function GET() {
             send('ping', { at: Date.now() });
           }
         } catch {
-          clearInterval(timer);
-          if (!closed) controller.close();
+          close(controller);
+        } finally {
+          polling = false;
         }
       }, 8000);
+      timer.unref?.();
 
-      const close = () => {
-        if (closed) return;
-        closed = true;
-        clearInterval(timer);
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      };
-      setTimeout(close, 60_000);
+      closeTimer = setTimeout(() => close(controller), 60_000);
+      closeTimer.unref?.();
     },
     cancel() {
-      closed = true;
+      close();
     },
   });
 

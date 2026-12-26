@@ -242,6 +242,23 @@ export interface AuthConfig {
   apiSecretHeader?: string;
 }
 
+/**
+ * Keeps previously-saved secrets when the admin fills only one field in the
+ * "replace credentials" form. Replacing the whole object meant that saving an
+ * API key and then saving its secret silently erased the first value, leaving
+ * providers such as PayVessel permanently "missing" one half of the pair.
+ */
+export function mergeCredentials(
+  existing: Record<string, string>,
+  incoming: Record<string, string>,
+): Record<string, string> {
+  const merged = { ...existing };
+  for (const [key, value] of Object.entries(incoming)) {
+    if (typeof value === 'string' && value.trim().length > 0) merged[key] = value;
+  }
+  return merged;
+}
+
 export function buildAuthHeaders(
   credentials: Record<string, string>,
   config: Record<string, unknown>,
@@ -269,6 +286,16 @@ export function buildAuthHeaders(
       : Buffer.from(`${username}:${password}`, 'utf8').toString('base64');
 
   switch (authType) {
+    case 'auto': {
+      // Some vendors issue a dashboard API token but still accept the account
+      // email/password as HTTP Basic. Prefer the token when it has been saved;
+      // otherwise fall back to Basic so an existing installation keeps working
+      // while the administrator switches to the token.
+      headers[(config.authHeader as string) ?? 'Authorization'] = token
+        ? `Bearer ${token}`
+        : `Basic ${basicToken}`;
+      break;
+    }
     case 'basic': {
       const prefix = typeof config.basicAuthPrefix === 'string' ? config.basicAuthPrefix : 'Basic';
       headers[(config.authHeader as string) ?? 'Authorization'] = prefix ? `${prefix} ${basicToken}` : basicToken;
@@ -315,6 +342,14 @@ export function buildRequestBody(
 
   const accountNumber = request.transaction.recipient;
   const rawNetwork = request.transaction.network ?? '';
+  const rawPlan = request.transaction.providerProductCode ?? request.transaction.planCode ?? '';
+  // QuicklySIM documents data_plan as an integer. Most providers accept a
+  // numeric string, but send a JSON number when the preset asks for it so a
+  // strict validator cannot reject an otherwise valid plan ID.
+  const plan =
+    config.planIdAsNumber && rawPlan !== '' && Number.isFinite(Number(rawPlan))
+      ? Number(rawPlan)
+      : rawPlan;
   // Some providers (Maatopup included) identify networks by a numeric ID that
   // is only visible in the provider dashboard. Admins can map it below; the
   // network name is the fallback so unmapped tenants still fail loudly at the
@@ -330,8 +365,8 @@ export function buildRequestBody(
     meterNumber: accountNumber,
     smartcardNumber: accountNumber,
     amount: amountValue,
-    plan: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
-    planCode: request.transaction.providerProductCode ?? request.transaction.planCode ?? '',
+    plan,
+    planCode: plan,
     biller: request.transaction.providerBillerCode ?? request.transaction.billerCode ?? '',
     meterType: request.transaction.meterType ?? '',
     reference: request.transaction.reference,
@@ -408,6 +443,63 @@ export function describeFetchFailure(error: unknown, url: string): string {
   return `Could not reach ${host} (${code || detail}). ${hint}`;
 }
 
+/**
+ * POSTs without letting a same-origin slash/base redirect downgrade the
+ * request to GET. `fetch` follows 301/302 redirects with GET, which is fatal
+ * for APIs such as Maatopup: `/api/data` answers with a redirect to
+ * `/api/data/`, and the redirected GET is rejected with "Only POST method is
+ * allowed". Credentials are never forwarded to a different origin.
+ */
+async function postFollowingRedirects(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  timeoutMs: number,
+): Promise<Response> {
+  let current = url;
+  let payload = JSON.stringify(body);
+  for (let hop = 0; hop < 4; hop += 1) {
+    const response = await fetch(current, {
+      method: 'POST',
+      headers,
+      body: payload,
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'manual',
+      cache: 'no-store',
+    });
+    if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+
+    const location = response.headers.get('location');
+    if (!location) return response;
+    const next = new URL(location, current);
+    if (next.origin !== new URL(current).origin) return response;
+
+    await response.body?.cancel();
+    if (response.status === 303) {
+      // 303 explicitly asks the client to switch to GET.
+      return fetch(next, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'follow',
+        cache: 'no-store',
+      });
+    }
+    // 301/302 keep the POST body too. A vendor redirect must not turn a
+    // purchase into an unauthenticated GET that may be misread as a failure.
+    current = next.toString();
+    payload = JSON.stringify(body);
+  }
+  return fetch(current, {
+    method: 'POST',
+    headers,
+    body: payload,
+    signal: AbortSignal.timeout(timeoutMs),
+    redirect: 'follow',
+    cache: 'no-store',
+  });
+}
+
 export async function postJson(
   url: string,
   body: unknown,
@@ -416,13 +508,7 @@ export async function postJson(
 ): Promise<{ status: number; payload: unknown; latencyMs: number; error?: string }> {
   const started = Date.now();
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-      cache: 'no-store',
-    });
+    const response = await postFollowingRedirects(url, headers, body, timeoutMs);
     const text = await response.text();
     let payload: unknown = text;
     try {
@@ -481,7 +567,7 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
   abstract testConnection(
     provider: ProviderRow,
     credentials: Record<string, string>,
-  ): Promise<{ ok: boolean; message: string; latencyMs: number }>;
+  ): Promise<{ ok: boolean; verified?: boolean; message: string; latencyMs: number }>;
 
   protected timeoutFor(config: Record<string, unknown>): number {
     const configured = Number(config.timeoutMs ?? 15_000);

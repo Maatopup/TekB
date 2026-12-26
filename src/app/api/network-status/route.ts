@@ -1,6 +1,6 @@
 import { requireUser } from '@/lib/auth';
 import { ok, withApi } from '@/lib/api';
-import { getReadConnection } from '@/db';
+import { getReadConnectionAsync } from '@/db';
 import { NETWORKS, NETWORK_META, type Network } from '@/lib/constants';
 
 export const runtime = 'nodejs';
@@ -18,7 +18,8 @@ interface StatusRow {
  */
 export const GET = withApi(async () => {
   const auth = await requireUser();
-  const rows = getReadConnection()
+  const conn = await getReadConnectionAsync();
+  const rows = conn
     .prepare(
       `select network,
               count(*) as total,

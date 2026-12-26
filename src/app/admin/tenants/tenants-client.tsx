@@ -129,7 +129,7 @@ export function TenantsClient() {
         </div>
         <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
           Each brand has isolated users, wallets, transactions, providers, catalogue, referral rates and WhatsApp configuration. Resolve a brand by domain, subdomain,
-          <span className="font-mono"> /t/&lt;slug&gt;</span> or <span className="font-mono">?tenant=&lt;slug&gt;</span>. New tenants are cloned from the platform catalogue and get a sandbox provider automatically.
+          <span className="font-mono"> /t/&lt;slug&gt;</span> or <span className="font-mono">?tenant=&lt;slug&gt;</span>. New tenants are cloned from the platform catalogue; connect their live VTU provider before selling.
         </p>
       </div>
 

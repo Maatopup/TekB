@@ -137,6 +137,11 @@ export const users = sqliteTable(
     notifySms: integer('notify_sms', { mode: 'boolean' }).notNull().default(false),
     notifyPush: integer('notify_push', { mode: 'boolean' }).notNull().default(true),
     notifyWhatsapp: integer('notify_whatsapp', { mode: 'boolean' }).notNull().default(false),
+    shippingName: text('shipping_name'),
+    shippingPhone: text('shipping_phone'),
+    shippingStreet: text('shipping_street'),
+    shippingCity: text('shipping_city'),
+    shippingState: text('shipping_state'),
     lastLoginAt: ts('last_login_at'),
     failedLoginCount: integer('failed_login_count').notNull().default(0),
     lockedUntil: ts('locked_until'),
@@ -149,6 +154,27 @@ export const users = sqliteTable(
     uniqueIndex('users_referral_code_uq').on(t.referralCode),
     index('users_tenant_created_idx').on(t.tenantId, t.createdAt),
     index('users_tenant_kyc_idx').on(t.tenantId, t.kycStatus),
+  ],
+);
+
+export const emailVerificationTokens = sqliteTable(
+  'email_verification_tokens',
+  {
+    id: id(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('email_verification_tokens_hash_uq').on(t.tokenHash),
+    index('email_verification_tokens_user_idx').on(t.userId, t.createdAt),
   ],
 );
 
@@ -390,9 +416,22 @@ export const providers = sqliteTable(
 
 export type ProviderConfig = {
   timeoutMs?: number;
-  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'none';
+  authType?: 'bearer' | 'api-key' | 'header-pair' | 'query' | 'basic' | 'basic-token' | 'session-token' | 'auto' | 'none';
   /** Optional prefix for basic auth, e.g. "Basic". Defaults to Basic/basic-token. */
   basicAuthPrefix?: string;
+  /** POST here with Basic username:password to receive a short-lived AccessToken. */
+  tokenEndpoint?: string;
+  tokenMethod?: 'POST' | 'GET';
+  /** Prefix on the credential exchange, e.g. "Basic" (default). */
+  tokenAuthPrefix?: string;
+  /** Prefix on the purchase call, e.g. "Token" (default) or "Bearer". */
+  tokenHeaderPrefix?: string;
+  /** JSON field holding the access token (default AccessToken). */
+  tokenField?: string;
+  /** Force a refresh interval instead of trusting expires_in. */
+  tokenTtlSeconds?: number;
+  /** Send data-plan IDs as JSON numbers rather than strings. */
+  planIdAsNumber?: boolean;
   authHeader?: string;
   apiKeyHeader?: string;
   apiSecretHeader?: string;
@@ -638,6 +677,39 @@ export const pinItems = sqliteTable(
 /* Storefront                                                                  */
 /* -------------------------------------------------------------------------- */
 
+export interface StorefrontVariation {
+  name: string;
+  options: string[];
+}
+
+export interface StorefrontShippingAddress {
+  name: string;
+  phone: string;
+  street: string;
+  city: string;
+  state: string;
+}
+
+export const storefrontCategories = sqliteTable(
+  'storefront_categories',
+  {
+    id: id(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('storefront_categories_tenant_slug_uq').on(t.tenantId, t.slug),
+    index('storefront_categories_tenant_active_idx').on(t.tenantId, t.isActive),
+  ],
+);
+
 export const storefrontItems = sqliteTable(
   'storefront_items',
   {
@@ -654,6 +726,8 @@ export const storefrontItems = sqliteTable(
     imageUrl: text('image_url'),
     badge: text('badge'),
     planCode: text('plan_code'),
+    requiresShipping: integer('requires_shipping', { mode: 'boolean' }).notNull().default(false),
+    variationsJson: text('variations_json', { mode: 'json' }).$type<StorefrontVariation[] | null>(),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
@@ -680,10 +754,15 @@ export const storefrontOrders = sqliteTable(
     reference: text('reference').notNull(),
     amount: money('amount'),
     status: text('status').notNull().default('PENDING'),
+    shippingJson: text('shipping_json', { mode: 'json' }).$type<StorefrontShippingAddress | null>(),
+    variationJson: text('variation_json', { mode: 'json' }).$type<Record<string, string> | null>(),
+    idempotencyKey: text('idempotency_key'),
+    updatedAt: updatedAt(),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('storefront_orders_reference_uq').on(t.reference),
+    uniqueIndex('storefront_orders_tenant_idempotency_uq').on(t.tenantId, t.idempotencyKey),
     index('storefront_orders_tenant_created_idx').on(t.tenantId, t.createdAt),
   ],
 );
@@ -864,6 +943,8 @@ export const notifications = sqliteTable(
     body: text('body').notNull(),
     channel: text('channel').notNull().default('IN_APP'),
     status: text('status').notNull().default('QUEUED'),
+    /** Stable event+reference key; prevents duplicate sends after a retry. */
+    dedupeKey: text('dedupe_key'),
     sentAt: ts('sent_at'),
     readAt: ts('read_at'),
     metadataJson: json('metadata_json'),
@@ -872,6 +953,10 @@ export const notifications = sqliteTable(
   (t) => [
     index('notifications_tenant_user_created_idx').on(t.tenantId, t.userId, t.createdAt),
     index('notifications_user_read_idx').on(t.userId, t.readAt),
+    index('notifications_channel_status_created_idx').on(t.channel, t.status, t.createdAt),
+    uniqueIndex('notifications_dedupe_uq')
+      .on(t.tenantId, t.userId, t.channel, t.dedupeKey)
+      .where(sql`${t.dedupeKey} IS NOT NULL`),
   ],
 );
 
@@ -968,7 +1053,14 @@ export const whatsappMessages = sqliteTable(
     payloadJson: json('payload_json'),
     createdAt: createdAt(),
   },
-  (t) => [index('whatsapp_messages_tenant_wa_idx').on(t.tenantId, t.waId, t.createdAt)],
+  (t) => [
+    index('whatsapp_messages_tenant_wa_idx').on(t.tenantId, t.waId, t.createdAt),
+    // Meta retries webhooks; one row per inbound message id makes the claim
+    // atomic so concurrent retries cannot trigger the bot twice.
+    uniqueIndex('whatsapp_messages_message_uq')
+      .on(t.tenantId, t.messageId)
+      .where(sql`${t.messageId} is not null`),
+  ],
 );
 
 /* -------------------------------------------------------------------------- */

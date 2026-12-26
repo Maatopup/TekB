@@ -111,6 +111,11 @@ export default async function DashboardHomePage() {
                   <p className="text-[10px] leading-snug text-white/50 sm:text-[11px]">
                     {overview.reservedAccount.bankName} · {overview.reservedAccount.accountName}
                   </p>
+                  {/sandbox/i.test(overview.reservedAccount.bankName) ? (
+                    <Link href="/dashboard/wallet" className="mt-1 inline-flex text-[10px] font-semibold text-amber-300 hover:text-amber-200">
+                      Test account — activate live account
+                    </Link>
+                  ) : null}
                 </div>
                 <CopyButton value={overview.reservedAccount.accountNumber} label="Copy" className="bg-white/10 text-white hover:bg-white/20" />
               </div>
