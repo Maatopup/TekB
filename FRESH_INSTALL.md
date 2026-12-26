@@ -40,7 +40,7 @@ In **Setup Node.js App** → **Create Application**:
 TekB uses **`better-sqlite3`** (a native SQLite module) when available. Node.js
 20.12+ is required. The first **Run NPM Install** downloads a prebuilt Linux
 binary; if your host blocks it or its GLIBC requirement is too new, the install
-continues (the dependency is optional) and the app automatically uses Node 22.5+
+continues (the dependency is optional) and the app automatically uses Node 22.13+
 built-in `node:sqlite` with the same database file. Enable build tools if you
 want the native module on Node 20.
 

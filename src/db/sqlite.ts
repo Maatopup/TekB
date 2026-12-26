@@ -4,7 +4,7 @@ import type BetterSqlite3 from 'better-sqlite3';
  * Thin driver abstraction so the app can run on either:
  *
  *  - `better-sqlite3` (native, Node 20.12+; preferred), or
- *  - Node's built-in `node:sqlite` (Node 22.5+, used when the native module
+ *  - Node's built-in `node:sqlite` (Node 22.13+, used when the native module
  *    cannot be installed/built on a restricted cPanel host).
  *
  * Both drivers expose the small synchronous API the rest of the data layer
@@ -187,7 +187,7 @@ export function openSqlite(file: string, options: OpenOptions = {}): SqliteConne
   if (requested === 'node:sqlite') {
     const module = loadNodeSqlite();
     if (!module?.DatabaseSync) {
-      throw new Error('TEKB_SQLITE_DRIVER=node:sqlite requires Node.js 22.5 or newer');
+      throw new Error('TEKB_SQLITE_DRIVER=node:sqlite requires Node.js 22.13 or newer (22.5+ needs --experimental-sqlite)');
     }
     return wrapNodeSqlite(module.DatabaseSync as never, file, options);
   }
@@ -205,7 +205,7 @@ export function openSqlite(file: string, options: OpenOptions = {}): SqliteConne
   }
 
   throw new Error(
-    'No SQLite driver is available. Install better-sqlite3 (needs a native build/prebuilt binary), or use Node.js 22.5+ so node:sqlite can be used.',
+    'No SQLite driver is available. Install better-sqlite3 (needs a native build/prebuilt binary), or use Node.js 22.13+ (22.5+ with --experimental-sqlite) so node:sqlite can be used.',
   );
 }
 

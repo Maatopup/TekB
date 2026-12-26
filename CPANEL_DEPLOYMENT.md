@@ -126,7 +126,7 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 > Node.js 20.12+ is required. The install downloads prebuilt Linux binaries for
 > Node 20 and 22; if your host cannot download a compatible prebuilt binary,
 > enable a compiler/build tools in cPanel and run **Run NPM Install** again.
-> On Node **22.5+** the app automatically falls back to Node's built-in
+> On Node **22.13+** the app automatically falls back to Node's built-in
 > `node:sqlite` if `better-sqlite3` is unavailable (for example, when the host's
 > glibc is too old for the vendor prebuild), so installation can still succeed.
 > The included `package.json` declares `"node": ">=20.12.0"` and lists
@@ -326,7 +326,7 @@ note at the end of this section).
 4. In **Setup Node.js App**, click **Edit** next to the application.
 5. Click **Run NPM Install** and wait for it to finish. If NPM reports a
    `better-sqlite3` native/prebuild error, that dependency is optional: let the
-   install finish. On Node 22.5+ the app uses built-in `node:sqlite`. (On Node 20
+   install finish. On Node 22.13+ the app uses built-in `node:sqlite`. (On Node 20
    the native module must build; see the troubleshooting table.)
 6. Click **Restart**.
 7. Open `https://app.yourdomain.com/api/health`. It must return
@@ -522,8 +522,8 @@ recommended after source updates.
 
 | Symptom | Fix |
 | --- | --- |
-| `ERR_DLOPEN_FAILED` / `Could not locate the bindings file` / prebuild GLIBC warning | Select Node.js 20.12+ or 22, run **Run NPM Install** again, then restart. On Node 22.5+ the app uses built-in `node:sqlite` if the native module is unavailable. To use native `better-sqlite3` instead, enable build tools or `devtoolset` and reinstall. |
-| `npm error` installing `better-sqlite3` | It is optional. Let NPM finish; on Node 22.5+ the app falls back to `node:sqlite`. Check `setup.log` and restart. On Node 20, the native module must build. |
+| `ERR_DLOPEN_FAILED` / `Could not locate the bindings file` / prebuild GLIBC warning | Select Node.js 20.12+ or 22, run **Run NPM Install** again, then restart. On Node 22.13+ the app uses built-in `node:sqlite` if the native module is unavailable. To use native `better-sqlite3` instead, enable build tools or `devtoolset` and reinstall. |
+| `npm error` installing `better-sqlite3` | It is optional. Let NPM finish; on Node 22.13+ the app falls back to `node:sqlite`. Check `setup.log` and restart. On Node 20, the native module must build. |
 | Too many Node processes after restart | Confirm startup file is `server.js` (not `next start`), `AUTO_SETUP` is not triggering on every worker, and `setup.log` does not repeat migration/seed on each start. |
 | `Could not find a production build` | Use the prebuilt ZIP, or run **Run JS Script** → `build` / `cpanel-setup`, then restart. |
 | Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. If startup says another worker is initializing, wait for `setup.log` and restart once. |

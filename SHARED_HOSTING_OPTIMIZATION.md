@@ -21,7 +21,7 @@ just about reducing a worker count.
 | --- | --- | --- | --- |
 | 1 | First-run setup ran from application startup in every Passenger worker, spawning `tsx` migrate and seed children | Each cold start/restart could run several Node processes and duplicate schema work; workers failed with `duplicate column name` | Single-flight `data/.tekb-setup.lock` lease (PID-liveness + 10-minute stale guard), re-check inside the lock, other workers wait for the database. Children only run on the first successful setup. |
 | 2 | `src/instrumentation.ts` pulled the native DB layer into every worker/bundle at boot | Every worker opened a database before serving; builds also failed because webpack tried to bundle `better-sqlite3` | Removed instrumentation. The DB opens lazily through one `globalThis` state and `server.js` owns first-run setup. |
-| 3 | The app required Node.js 22.13+ through built-in `node:sqlite` | The Node 20 cPanel target could not run the app, encouraging restarts/Node-version churn | Replaced the default driver with `better-sqlite3@12.11.1` (Node 20.12+ through 26), kept the Drizzle `sqlite-proxy` API, and added the native dependency as **optional**. A small driver adapter falls back to Node 22.5+ built-in `node:sqlite` when the host cannot load/build the native binary (e.g. old glibc), so one deployment package works on both. |
+| 3 | The app required Node.js 22.13+ through built-in `node:sqlite` | The Node 20 cPanel target could not run the app, encouraging restarts/Node-version churn | Replaced the default driver with `better-sqlite3@12.11.1` (Node 20.12+ through 26), kept the Drizzle `sqlite-proxy` API, and added the native dependency as **optional**. A small driver adapter falls back to Node 22.13+ built-in `node:sqlite` when the host cannot load/build the native binary (e.g. old glibc), so one deployment package works on both. |
 | 4 | Two possible start paths (`next start` in `package.json` and the Passenger `server.js`) | A manual `npm start` plus Passenger could create two independent HTTP listeners and duplicate schedulers | `npm start` now runs `node server.js`; it is the only listener. `next()` is given the same host/port. |
 | 5 | No `SIGTERM` / `SIGINT` lifecycle | SQLite handles, keep-alive sockets and timers stayed alive while Passenger started a replacement worker; overlapping workers increased memory and write contention | `server.js` now stops accepting requests, closes idle connections, force-closes after 8 s, calls `app.close()`, closes both SQLite connections, and exits 0. A 15 s failsafe prevents zombie workers. |
 | 6 | The notification SSE route created `setInterval`/`setTimeout` without clearing them on disconnect | One timer per abandoned browser/SSE connection leaked for the life of the worker | Single `close()` clears both timers, a re-entrancy guard stops stacked polling, `cancel()` closes the stream, and the timers are `unref()`'d. Streams also end after 60 s so clients reconnect cleanly. |
@@ -103,10 +103,10 @@ configuration because SQLite has one writer at a time.
   horizontal multi-server scaling without moving to a client/server database.
 - Node.js **20.12+** is required (`process.loadEnvFile`). Node 22 LTS is
   recommended for the longest support window. The `node:sqlite` fallback needs
-  Node **22.5+**; on Node 20 the native `better-sqlite3` module must install.
+  Node **22.13+** (22.5+ with `--experimental-sqlite`); on Node 20 the native `better-sqlite3` module must install.
 - `better-sqlite3` is native and declared optional. cPanel’s **Run NPM Install**
   can use a prebuilt Linux binary, build from source with build tools, or leave
-  it uninstalled; on Node 22.5+ the app then uses `node:sqlite` automatically.
+  it uninstalled; on Node 22.13+ the app then uses `node:sqlite` automatically.
   Set `TEKB_SQLITE_DRIVER=node` to force that path for diagnostics.
 - The cPanel cron entry is still required for reconciliation, stale-session
   cleanup and queued broadcast email. The app no longer starts a timer for it.
