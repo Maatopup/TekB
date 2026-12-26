@@ -51,11 +51,6 @@ async function run(request: Request) {
     // Drain any email broadcast left over from a restart or a slow provider.
     const emailQueue = await processQueuedEmails(20);
 
-    await db
-      .delete(cronLocks)
-      .where(sql`${cronLocks.expiresAt} < ${Date.now()}`)
-      .catch(() => undefined);
-
     return Response.json({
       ok: true,
       summary,
@@ -65,6 +60,16 @@ async function run(request: Request) {
   } catch (error) {
     console.error('[cron] reconcile failed', (error as Error).message);
     return Response.json({ ok: false, error: (error as Error).message }, { status: 500 });
+  } finally {
+    // Release immediately on success or failure so the next cron tick can run;
+    // the 5-minute expiry remains as a crash/kill safety net.
+    await Promise.all([
+      db.delete(cronLocks).where(eq(cronLocks.key, key)).catch(() => undefined),
+      db
+        .delete(cronLocks)
+        .where(sql`${cronLocks.expiresAt} < ${Date.now()}`)
+        .catch(() => undefined),
+    ]);
   }
 }
 

@@ -12,13 +12,13 @@
  *   Customer             : demo@tekb.ng     / Demo@12345
  *   Second tenant admin  : admin@swiftlink.ng / Admin@12345
  */
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { and, eq } from 'drizzle-orm';
 import { runMigrationsSync } from '../src/db/migrate-sync';
-import { withTransaction, db } from '../src/db';
+import { withTransaction, db, closeDatabase } from '../src/db';
 import * as schema from '../src/db/schema';
 import { encrypt } from '../src/lib/crypto';
 import { defaultProviderConfig } from '../src/lib/providers/presets';
@@ -34,9 +34,10 @@ const DB_URL = (process.env.DATABASE_URL ?? 'file:./data/tekb.db').replace(/^fil
 const DB_FILE = path.isAbsolute(DB_URL) ? DB_URL : path.join(process.cwd(), DB_URL);
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
-const conn = new DatabaseSync(DB_FILE);
-conn.exec('PRAGMA journal_mode = WAL;');
-conn.exec('PRAGMA foreign_keys = ON;');
+const conn = new Database(DB_FILE);
+conn.pragma('journal_mode = WAL');
+conn.pragma('foreign_keys = ON');
+conn.pragma('busy_timeout = 15000');
 runMigrationsSync(conn);
 
 const TABLES = [
@@ -81,6 +82,7 @@ const TABLES = [
 conn.exec('PRAGMA foreign_keys = OFF;');
 for (const table of TABLES) conn.exec(`DELETE FROM ${table};`);
 conn.exec('PRAGMA foreign_keys = ON;');
+conn.close();
 
 const now = new Date();
 const daysAgo = (n: number, hours = 0) =>
@@ -1406,8 +1408,12 @@ async function main() {
 }
 
 main()
-  .then(() => process.exit(0))
-  .catch((error) => {
+  .then(async () => {
+    await closeDatabase();
+    process.exit(0);
+  })
+  .catch(async (error) => {
     console.error(error);
+    await closeDatabase().catch(() => undefined);
     process.exit(1);
   });

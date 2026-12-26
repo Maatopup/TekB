@@ -21,6 +21,21 @@ export interface NotifyInput {
   metadata?: Record<string, unknown>;
   emailHtml?: string;
   emailCta?: EmailCta | null;
+  /** Optional explicit idempotency key. Defaults to event + metadata.reference. */
+  dedupeKey?: string | null;
+}
+
+/**
+ * A notification is tied to a business event and its transaction/payment
+ * reference. Webhooks and provider retries can call the same function twice;
+ * the unique partial index on this key makes the second insert a no-op.
+ */
+export function notificationDedupeKey(
+  event: string,
+  metadata?: Record<string, unknown>,
+): string | null {
+  const reference = typeof metadata?.reference === 'string' ? metadata.reference.trim() : '';
+  return reference ? `${event}:${reference}` : null;
 }
 
 interface ChannelFlags {
@@ -130,9 +145,13 @@ export async function notify(input: NotifyInput): Promise<void> {
       ? requested
       : ['IN_APP', ...(flags.email ? (['EMAIL'] as const) : []), ...(flags.sms ? (['SMS'] as const) : []), ...(flags.push ? (['PUSH'] as const) : []), ...(flags.whatsapp ? (['WHATSAPP'] as const) : [])];
 
+    const dedupeKey = input.dedupeKey ?? notificationDedupeKey(input.event, input.metadata);
+
     const rows = await withTransaction(async (tx) => {
       const created = [];
       for (const channel of new Set(channels)) {
+        // ON CONFLICT DO NOTHING makes retries safe. Returning only a newly
+        // inserted row avoids re-sending email/SMS/WhatsApp for duplicates.
         const [row] = await tx
           .insert(notifications)
           .values({
@@ -143,11 +162,13 @@ export async function notify(input: NotifyInput): Promise<void> {
             body: input.body,
             channel,
             status: channel === 'IN_APP' ? 'SENT' : 'QUEUED',
+            dedupeKey,
             sentAt: channel === 'IN_APP' ? new Date() : null,
             metadataJson: input.metadata ?? null,
           })
+          .onConflictDoNothing()
           .returning();
-        created.push(row);
+        if (row) created.push(row);
       }
       return created;
     });

@@ -943,6 +943,8 @@ export const notifications = sqliteTable(
     body: text('body').notNull(),
     channel: text('channel').notNull().default('IN_APP'),
     status: text('status').notNull().default('QUEUED'),
+    /** Stable event+reference key; prevents duplicate sends after a retry. */
+    dedupeKey: text('dedupe_key'),
     sentAt: ts('sent_at'),
     readAt: ts('read_at'),
     metadataJson: json('metadata_json'),
@@ -952,6 +954,9 @@ export const notifications = sqliteTable(
     index('notifications_tenant_user_created_idx').on(t.tenantId, t.userId, t.createdAt),
     index('notifications_user_read_idx').on(t.userId, t.readAt),
     index('notifications_channel_status_created_idx').on(t.channel, t.status, t.createdAt),
+    uniqueIndex('notifications_dedupe_uq')
+      .on(t.tenantId, t.userId, t.channel, t.dedupeKey)
+      .where(sql`${t.dedupeKey} IS NOT NULL`),
   ],
 );
 

@@ -1,7 +1,7 @@
 import { db, withTransaction } from '@/db';
 import { webhookEvents } from '@/db/schema';
 import { handlePayVesselWebhook } from '@/lib/services/payvessel';
-import { generateReference } from '@/lib/crypto';
+import { sha256 } from '@/lib/crypto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,8 +31,10 @@ export async function POST(request: Request) {
       payload.eventId ??
         payload.id ??
         (payload.data as Record<string, unknown> | undefined)?.reference ??
-        generateReference('PVEVT'),
-    ) || generateReference('PVEVT');
+        payload.reference ??
+        // Stable for duplicate deliveries of the same raw payload.
+        sha256(rawBody).slice(0, 32),
+    ) || sha256(rawBody).slice(0, 32);
 
   try {
     const result = await handlePayVesselWebhook({ rawBody, signature, payload });

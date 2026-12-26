@@ -7,7 +7,7 @@ import {
   reservedAccounts,
   users,
 } from '@/db/schema';
-import { decrypt, decryptJson, encryptJson, generateReference, hmacSha512Hex, timingSafeEqual } from '@/lib/crypto';
+import { decrypt, decryptJson, encryptJson, generateReference, hmacSha512Hex, sha256, timingSafeEqual } from '@/lib/crypto';
 import { env } from '@/lib/env';
 import { ApiError } from '@/lib/api';
 import { nairaToKobo } from '@/lib/money';
@@ -287,8 +287,11 @@ function extractWebhookFields(payload: Record<string, unknown>): {
   const numeric = typeof rawAmount === 'string' ? Number(rawAmount.replace(/[^0-9.]/g, '')) : Number(rawAmount);
   // PayVessel sends NGN major units. Allow providers that send kobo via config later.
   const amountKobo = Math.round(numeric * 100);
+  // Never generate a random reference here: an untagged callback would then
+  // credit the wallet on every provider retry. The caller falls back to a hash
+  // of the raw body, which is stable for duplicate deliveries.
   const reference = String(
-    data.reference ?? data.transactionReference ?? data.trackingReference ?? data.sessionId ?? generateReference('PVW'),
+    data.reference ?? data.transactionReference ?? data.trackingReference ?? data.sessionId ?? '',
   );
   const status = String(data.status ?? data.transactionStatus ?? 'SUCCESS').toUpperCase();
   return {
@@ -363,48 +366,80 @@ export async function handlePayVesselWebhook(input: {
     return { handled: false, message: 'Invalid amount', tenantId: account.tenantId };
   }
 
-  const outcome = await withTransaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: payments.id })
-      .from(payments)
-      .where(eq(payments.reference, fields.reference))
-      .limit(1);
-    if (existing) return { duplicate: true, balance: 0, paymentId: existing.id };
+  if (!fields.reference) {
+    fields.reference = `PVHASH-${sha256(input.rawBody).slice(0, 40)}`;
+  }
 
-    const [payment] = await tx
-      .insert(payments)
-      .values({
+  type Outcome = { duplicate: boolean; balance: number; paymentId: string };
+  let outcome: Outcome;
+  try {
+    outcome = await withTransaction(async (tx): Promise<Outcome> => {
+      const [existing] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reference, fields.reference))
+        .limit(1);
+      if (existing) return { duplicate: true, balance: 0, paymentId: existing.id };
+
+      const [payment] = await tx
+        .insert(payments)
+        .values({
+          tenantId: account.tenantId,
+          userId: account.userId,
+          reference: fields.reference,
+          provider: 'PAYVESSEL',
+          providerRef: fields.reference,
+          method: 'RESERVED_ACCOUNT',
+          amount: fields.amountKobo,
+          status: 'SUCCESS',
+          narration: fields.narration ?? 'Wallet funding',
+          senderName: fields.senderName ?? null,
+          senderBank: fields.senderBank ?? null,
+          accountNumber: fields.accountNumber,
+          paidAt: new Date(),
+          rawJson: input.payload,
+          walletReference: `FUND-${fields.reference}`,
+        })
+        .returning();
+
+      const credited = await creditWalletTx(tx, {
         tenantId: account.tenantId,
         userId: account.userId,
-        reference: fields.reference,
-        provider: 'PAYVESSEL',
-        providerRef: fields.reference,
-        method: 'RESERVED_ACCOUNT',
-        amount: fields.amountKobo,
-        status: 'SUCCESS',
-        narration: fields.narration ?? 'Wallet funding',
-        senderName: fields.senderName ?? null,
-        senderBank: fields.senderBank ?? null,
-        accountNumber: fields.accountNumber,
-        paidAt: new Date(),
-        rawJson: input.payload,
-        walletReference: `FUND-${fields.reference}`,
-      })
-      .returning();
+        amountKobo: fields.amountKobo,
+        source: 'FUNDING',
+        reference: `FUND-${fields.reference}`,
+        description: `Wallet funding via reserved account ${fields.accountNumber}`,
+        paymentId: payment.id,
+        metadata: { provider: 'PAYVESSEL', senderName: fields.senderName, senderBank: fields.senderBank },
+      });
 
-    const credited = await creditWalletTx(tx, {
-      tenantId: account.tenantId,
-      userId: account.userId,
-      amountKobo: fields.amountKobo,
-      source: 'FUNDING',
-      reference: `FUND-${fields.reference}`,
-      description: `Wallet funding via reserved account ${fields.accountNumber}`,
-      paymentId: payment.id,
-      metadata: { provider: 'PAYVESSEL', senderName: fields.senderName, senderBank: fields.senderBank },
+      return { duplicate: false, balance: credited.balanceAfter, paymentId: payment.id };
     });
-
-    return { duplicate: false, balance: credited.balanceAfter, paymentId: payment.id };
-  });
+  } catch (error) {
+    // Concurrent deliveries can both pass the SELECT above. The unique
+    // payments.reference / wallet_ledger.reference indexes abort the loser's
+    // whole transaction (so no wallet credit survives); answer the retry with
+    // the winner instead of a 500.
+    const message = String((error as Error | null)?.message ?? '');
+    if (/UNIQUE constraint failed: (payments\.reference|wallet_ledger\.reference)/i.test(message)) {
+      const [existing] = await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.reference, fields.reference))
+        .limit(1);
+      if (existing) {
+        return {
+          handled: true,
+          duplicate: true,
+          message: 'Payment already processed',
+          tenantId: account.tenantId,
+          userId: account.userId,
+          amountKobo: fields.amountKobo,
+        };
+      }
+    }
+    throw error;
+  }
 
   if (!outcome.duplicate) {
     await notifyWalletFunded(

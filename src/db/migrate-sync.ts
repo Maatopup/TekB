@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type Database from 'better-sqlite3';
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'drizzle');
 
@@ -20,8 +20,13 @@ export function splitMigrationStatements(sql: string): string[] {
 /**
  * Applies pending SQL migrations from ./drizzle exactly once, tracked in
  * `__migrations`. Safe to call on every boot (cheap SELECT).
+ *
+ * Every migration is wrapped in BEGIN IMMEDIATE and re-checks its own row
+ * inside that transaction. Passenger can start several workers at once; the
+ * loser waits on busy_timeout, then sees the winner's row and skips, instead of
+ * failing with "duplicate column name" halfway through the schema.
  */
-export function runMigrationsSync(conn: DatabaseSync): void {
+export function runMigrationsSync(conn: Database.Database): void {
   conn.exec(`CREATE TABLE IF NOT EXISTS __migrations (
     id TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL
@@ -37,16 +42,16 @@ export function runMigrationsSync(conn: DatabaseSync): void {
     return;
   }
 
-  const applied = new Set(
-    (conn.prepare('SELECT id FROM __migrations').all() as Array<{ id: string }>).map((r) => r.id),
-  );
-
   for (const file of files) {
-    if (applied.has(file)) continue;
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
     const statements = splitMigrationStatements(sql);
-    conn.exec('BEGIN;');
+    conn.exec('BEGIN IMMEDIATE;');
     try {
+      const already = conn.prepare('SELECT 1 FROM __migrations WHERE id = ?').get(file);
+      if (already) {
+        conn.exec('COMMIT;');
+        continue;
+      }
       for (const statement of statements) {
         conn.exec(statement);
       }
@@ -54,7 +59,11 @@ export function runMigrationsSync(conn: DatabaseSync): void {
       conn.exec('COMMIT;');
       console.info(`[db] applied migration ${file}`);
     } catch (error) {
-      conn.exec('ROLLBACK;');
+      try {
+        conn.exec('ROLLBACK;');
+      } catch {
+        /* already rolled back */
+      }
       throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
     }
   }

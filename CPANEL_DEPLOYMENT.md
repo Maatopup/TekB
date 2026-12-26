@@ -20,6 +20,17 @@ For a brand-new install, `FRESH_INSTALL.md` is the short version of this guide.
 
 ## What changed in this build
 
+- **Shared-hosting runtime cleanup.** The app now uses **`better-sqlite3`**, so
+  it runs on **Node.js 20.12+** as well as Node 22. `server.js` is the single
+  HTTP listener; `npm start` runs that same file instead of a second
+  `next start`. First-run setup uses `data/.tekb-setup.lock`, so only one
+  Passenger worker runs migrate/seed and the others wait instead of each
+  spawning `tsx` child processes. `SIGTERM`/`SIGINT` now close keep-alive
+  connections, Next.js and both SQLite handles. The notification SSE timer is
+  cleared on disconnect, and `compress: false` leaves gzip to LiteSpeed.
+  Migration `0015` adds notification dedupe keys, and transactions, payments,
+  commissions, WhatsApp messages and cron runs are safe across workers through
+  WAL + `BEGIN IMMEDIATE` + database unique keys.
 - **TekB Hub and QuicklySIM now authenticate exactly as documented.** Both
   vendors require a two-step login: `POST /api/user` with
   `Authorization: Basic base64(email:password)` (TekB Hub uses the dashboard
@@ -105,15 +116,17 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 | Requirement | Minimum |
 | --- | --- |
 | cPanel **Setup Node.js App** | Passenger support enabled |
-| Node.js | **22.13 or newer** (22.22 LTS recommended) |
-| Memory | 1 GB available for the Node process/build |
+| Node.js | **20.12 or newer** (22 LTS recommended) |
+| Memory | 512 MB for the Node process; 1 GB for a production build |
 | Disk | ~1.5 GB (dependencies + `.next` build + database) |
 | Access | cPanel File Manager + Setup Node.js App; Terminal optional |
 | Domain | A domain/subdomain with SSL enabled |
 
-> **Important:** TekB uses Node's built-in `node:sqlite` module. Node.js 20 and
-> older will fail with `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite`. Select Node
-> 22.x in cPanel. The included `package.json` declares `"node": ">=22.13.0"`.
+> **Important:** SQLite is provided by **`better-sqlite3`**, a native module.
+> Node.js 20.12+ is required. The package includes prebuilt Linux binaries for
+> Node 20 and 22; if your host cannot download a prebuilt binary, enable a
+> compiler/build tools in cPanel and run **Run NPM Install** again. The included
+> `package.json` declares `"node": ">=20.12.0"`.
 
 ---
 
@@ -122,7 +135,7 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 1. In cPanel, open **Setup Node.js App**.
 2. Click **Create Application**.
 3. Use these values:
-   - **Node.js version:** `22.x` (latest available 22 release)
+   - **Node.js version:** `20.x` or `22.x` (22 LTS recommended)
    - **Application mode:** `Production`
    - **Application root:** `tekb` (i.e. `/home/USERNAME/tekb`)
    - **Application URL:** `https://app.yourdomain.com` (a subdomain is recommended)
@@ -131,7 +144,7 @@ Restart when `AUTO_SETUP="true"`. If automatic setup is disabled, run
 5. Open **Terminal** (or SSH) and confirm Node:
    ```bash
    node -v
-   # v22.x.x
+   # v20.12+ or v22.x
    ```
 
 Keep the application root **outside `public_html`**. The Node process serves
@@ -281,7 +294,7 @@ Activate the cPanel Node virtual environment. cPanel shows the exact path on
 the Setup Node.js App page, typically:
 
 ```bash
-source /home/USERNAME/nodevenv/tekb/22/bin/activate
+source /home/USERNAME/nodevenv/tekb/<node-version>/bin/activate
 ```
 
 Then:
@@ -301,7 +314,7 @@ production `.next` build, so the server does **not** need to compile anything.
 The normal source ZIP also works if you run `cpanel-setup` from the UI (see the
 note at the end of this section).
 
-1. Create the Node.js application in **Production** mode with Node 22, startup
+1. Create the Node.js application in **Production** mode with Node 20.12+ (22 recommended), startup
    file `server.js` (§2).
 2. Upload and extract `tekb-fresh-install.zip` into the application root
    (§3).
@@ -383,7 +396,9 @@ The included `server.js`:
 
 - listens on cPanel’s `PORT`;
 - runs the production Next.js build;
-- shuts down cleanly on `SIGTERM` / `SIGINT`.
+- uses one HTTP listener only; it does not start a worker, poller or second server;
+- takes a `data/.tekb-setup.lock` lease before first-run setup, so other Passenger workers wait instead of spawning duplicate migration/seed processes;
+- closes idle/keep-alive connections, Next.js and both SQLite handles on `SIGTERM` / `SIGINT`.
 
 ### Verify
 
@@ -470,7 +485,7 @@ cd ~/tekb
 # 1. Back up data/tekb.db and .env first.
 # 2. Stop the app in Setup Node.js App.
 # 3. Upload/extract the new source, preserving .env and data/.
-source /home/USERNAME/nodevenv/tekb/22/bin/activate
+source /home/USERNAME/nodevenv/tekb/<node-version>/bin/activate
 npm ci --include=dev
 npm run db:migrate
 npm run build:prod
@@ -500,9 +515,10 @@ recommended after source updates.
 
 | Symptom | Fix |
 | --- | --- |
-| `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite` | Select Node.js 22.13+ for the app and restart. |
+| `ERR_DLOPEN_FAILED` / `Could not locate the bindings file` | Select Node.js 20.12+ or 22, run **Run NPM Install** again, then restart. If prebuilt binaries cannot download, enable build tools for `better-sqlite3`. |
+| Too many Node processes after restart | Confirm startup file is `server.js` (not `next start`), `AUTO_SETUP` is not triggering on every worker, and `setup.log` does not repeat migration/seed on each start. |
 | `Could not find a production build` | Use the prebuilt ZIP, or run **Run JS Script** → `build` / `cpanel-setup`, then restart. |
-| Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. |
+| Passenger 503 / “Application error” | Check cPanel’s application stderr log; confirm startup file is `server.js`; confirm `PORT` is provided by cPanel. If startup says another worker is initializing, wait for `setup.log` and restart once. |
 | `SQLITE_CANTOPEN` / database readonly | Ensure `~/tekb/data` exists and is writable by the cPanel user: `mkdir -p data && chmod -R u+rwX data`. |
 | Login succeeds but redirects to `/login` | Check `APP_URL`, `COOKIE_SECURE=true` with HTTPS, and that the domain matches the application URL. |
 | Emails show `SIMULATED` | Add `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`, verify the sender in Brevo, restart. |
@@ -541,7 +557,7 @@ Two archives are provided:
 
 ```text
 server.js                 cPanel/Passenger startup file
-package.json              Node 22 engine + scripts
+package.json              Node 20.12+ engine + scripts
 package-lock.json         reproducible install
 next.config.mjs           Next.js config
 src/                      application source
@@ -552,6 +568,7 @@ public/                   static assets
 CPANEL_DEPLOYMENT.md      this guide
 FRESH_INSTALL.md          short fresh-install walkthrough
 README.md                 product and developer documentation
+SHARED_HOSTING_OPTIMIZATION.md  process/memory audit and verification
 .next/                    fresh-install archive only (cache excluded)
 data/                     empty database folder in the fresh-install archive
 ```

@@ -105,7 +105,7 @@ export async function POST(request: Request, context: { params: Promise<{ slug: 
         tenantId: tenant.id,
         provider: provider.adapterKey.toUpperCase(),
         eventType: 'transaction.callback',
-        externalId: `${provider.id}-${reference}-${rawStatus}-${Date.now()}`,
+        externalId: `${provider.id}-${reference}-${rawStatus}`,
         signatureValid: Boolean(secret),
         payloadJson: payload,
         status: result.found ? 'PROCESSED' : 'IGNORED',

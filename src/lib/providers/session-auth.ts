@@ -15,6 +15,25 @@ interface CachedToken {
 }
 
 const tokenCache = new Map<string, CachedToken>();
+const TOKEN_CACHE_LIMIT = 200;
+
+/**
+ * Keeps the provider-token cache bounded. Entries are invalidated explicitly on
+ * credential changes, but a long-lived Passenger worker can still accumulate
+ * old provider/base-URL combinations; prune expired keys and then the oldest.
+ */
+function rememberToken(key: string, token: CachedToken) {
+  const now = Date.now();
+  for (const [cachedKey, cached] of tokenCache) {
+    if (cached.expiresAt <= now) tokenCache.delete(cachedKey);
+  }
+  if (tokenCache.size >= TOKEN_CACHE_LIMIT) {
+    const oldest = tokenCache.keys().next().value;
+    if (oldest) tokenCache.delete(oldest);
+  }
+  tokenCache.delete(key);
+  tokenCache.set(key, token);
+}
 
 function cacheKey(
   provider: ProviderRow,
@@ -163,7 +182,7 @@ export async function getProviderSessionToken(
       : 1500;
 
   const expiresAt = Date.now() + Math.max(ttlSeconds, 60) * 1000;
-  tokenCache.set(key, { token, expiresAt });
+  rememberToken(key, { token, expiresAt });
 
   return {
     token,

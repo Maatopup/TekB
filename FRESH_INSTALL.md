@@ -31,14 +31,15 @@ In **Setup Node.js App** → **Create Application**:
 
 | Setting | Value |
 | --- | --- |
-| Node.js version | **22.x** (22.13 or newer; 22.22 LTS recommended) |
+| Node.js version | **20.x** or **22.x** (20.12+; 22 LTS recommended) |
 | Application mode | **Production** |
 | Application root | `tekb` (outside `public_html`) |
 | Application URL | `https://app.yourdomain.com` |
 | Application startup file | `server.js` |
 
-TekB uses Node's built-in `node:sqlite`. Node 20 or older fails with
-`ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite`.
+TekB uses **`better-sqlite3`** (a bundled native SQLite module). Node.js 20.12+
+is required. The first **Run NPM Install** downloads a prebuilt Linux binary;
+if your host blocks that download, enable build tools in cPanel and install again.
 
 ---
 
@@ -107,13 +108,17 @@ remain auto-verified and emails are logged as `SIMULATED`.
 4. Open `/login`.
 
 On the first start, `server.js` sees that the database is missing or empty and
-automatically:
+takes the single-flight `data/.tekb-setup.lock` lease before it automatically:
 
-1. applies all migrations (`0001`–`0013`), then
+1. applies all migrations (`0000`–`0015`), then
 2. seeds the demo tenant and accounts.
 
-Progress is written to `setup.log` in the application root. Later restarts print
-`database already initialised` and do nothing.
+Only one Passenger worker performs this setup; any other worker waits instead
+of spawning its own `tsx` migrate/seed child. Progress is written to `setup.log`
+in the application root. Later restarts print `database already initialised` and
+do nothing. Stop the app with cPanel's **Stop** button (Passenger sends
+`SIGTERM`); `server.js` then closes the HTTP server and both SQLite handles
+before exiting.
 
 If `AUTO_SETUP="false"`, run these once from **Run JS Script**:
 

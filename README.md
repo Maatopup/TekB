@@ -15,7 +15,7 @@ It ships as:
 
 ## 1. Quick start
 
-Requirements: **Node.js 22+**, npm, and a writable `data/` directory. No database server or native compilation is required — the app uses SQLite through Node's built-in `node:sqlite`.
+Requirements: **Node.js 20.12+**, npm, and a writable `data/` directory. SQLite is provided by the bundled `better-sqlite3` native module (prebuilt binaries are available for Node 20/22 on standard Linux hosts), so no separate database server is needed.
 
 ```bash
 npm install
@@ -29,7 +29,7 @@ Other scripts:
 | Command | Purpose |
 | --- | --- |
 | `npm run build` | Production build |
-| `npm start` | Serve the production build on `0.0.0.0:3000` |
+| `npm start` | Serve the production build through `server.js` (the only HTTP listener) |
 | `npm run typecheck` | TypeScript, no emit |
 | `npm test` | Unit tests (money, validation, crypto, signed verification tokens) |
 | `npm run db:generate` | Generate a new Drizzle migration after schema changes |
@@ -49,6 +49,16 @@ Other scripts:
 The customer starts KYC-verified with a ₦75,324 wallet balance and a sandbox reserved account (`9012345678`).
 
 Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux), **`http://localhost:3000/?tenant=swiftlink`**, or **`http://localhost:3000/t/swiftlink`**. The choice is remembered in a cookie.
+
+---
+
+## Runtime model on shared hosting
+
+- **One HTTP listener.** Passenger/LiteSpeed starts `server.js`; that file creates one Node HTTP server and hands requests to Next.js. `npm start` runs the same file, so a manual start cannot create a second `next start` listener.
+- **No background workers or polling timers at boot.** Reconciliation and email-queue draining are triggered by the protected `/api/cron/reconcile` endpoint (cPanel cron). WhatsApp is webhook-driven, not a polling bot process.
+- **Single-flight first-run setup.** A `data/.tekb-setup.lock` lease means only one Passenger worker runs migrations/seeding; other workers wait for the database instead of spawning duplicate `tsx` children.
+- **Graceful shutdown.** `SIGTERM`/`SIGINT` stop accepting requests, drain keep-alive connections, close Next.js, and close both SQLite handles. The notification SSE route clears its interval and timeout on client disconnect.
+- **Cross-worker safety.** `better-sqlite3` uses WAL, a 15-second busy timeout and `BEGIN IMMEDIATE`; wallet credits, payments, commissions, notification inserts, WhatsApp inbound messages and cron runs all use database-level idempotency keys.
 
 ---
 
@@ -91,7 +101,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **Live order feedback**: the purchase receipt and result modal re-check the transaction every 2 seconds while it is processing, then show the delivered token/PIN or the automatic refund without a manual reload. Customers see a clean status; provider-by-provider routing stays in the admin console.
 - **Staff alerts**: selling a PIN from uploaded inventory and every automatic provider retry create in-app notifications for active admins/staff, including customer, amount, reference, failure reason and remaining stock.
 - **Never charge for a failed order**: atomic conditional wallet debit, automatic `REFUND-*` ledger credit for definitive failures, and reconciliation for ambiguous/timeout outcomes (auto-refund after `RECONCILE_REFUND_MINUTES`, default 20).
-- **Idempotency**: unique transaction idempotency key per tenant and unique payment references; PayVessel webhooks are verified and idempotent.
+- **Idempotency**: unique transaction idempotency key per tenant, a race-safe duplicate return when two workers submit the same purchase, unique payment/ledger references, duplicate-safe PayVessel webhooks, unique commission keys, and notification dedupe keys so webhook retries cannot send the same alert twice.
 - **Referral commissions**: automatic qualification on first successful purchase, rule-based rates, optional hold period and capped amounts.
 - **Notifications**: in-app always, branded email via **Brevo** (SMTP fallback), SMS via Termii, web push via VAPID, WhatsApp Cloud API; all attempts logged. Admins can post an in-app announcement or queue a durable email broadcast from **Admin → Notifications**. Simulated when credentials are absent.
 - **Email verification**: new self-registered users receive a single-use 24-hour verification link, a dashboard reminder with resend, and a `/verify-email` page. Admin-created staff and installations without a mail provider stay auto-verified so nobody is locked out.
@@ -115,7 +125,7 @@ src/
   components/            UI system, dashboard/admin shells, purchase flows, feature forms
   db/
     schema.ts            31 Drizzle tables
-    index.ts             sqlite-proxy driver, in-process write mutex, withTransaction
+    index.ts             better-sqlite3 driver, serialised write transactions, shutdown close
   lib/
     providers/           adapter interface, generic HTTP adapter, mock sandbox, presets
     services/            purchase, routing, wallet, pins, referrals, verification,
@@ -129,7 +139,7 @@ android/                 Capacitor Android project
 public/                  icons, manifest assets, service worker
 ```
 
-**Data layer.** SQLite via `node:sqlite` and Drizzle's `sqlite-proxy`. All money is integer **kobo**. Writes are serialised through a single connection with `BEGIN IMMEDIATE`; `withTransaction(tx => …)` must be used for multi-statement mutations.
+**Data layer.** SQLite via `better-sqlite3` and Drizzle's `sqlite-proxy`. All money is integer **kobo**. Writes are serialised through one connection with `BEGIN IMMEDIATE`, a 15-second busy timeout and a process-local mutex; `withTransaction(tx => …)` must be used for multi-statement mutations. This keeps wallet/payment operations safe when several Passenger workers share the same database file.
 
 **Provider adapters.** `src/lib/providers/presets.ts` contains default base URLs, endpoint paths and field mappings for each documented provider. Credentials and mapping overrides are entered in **Admin → Providers** and encrypted before storage. Because the three provider docs are partly login-gated, a **generic JSON adapter** with editable endpoint paths/mappings and a **mock adapter** cover every flow end-to-end.
 
@@ -270,8 +280,8 @@ Provider credentials, PayVessel keys and WhatsApp tokens can also be stored **pe
 
 ## 10. Deployment notes
 
-- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 22.13+, startup file `server.js`, and keep the application root outside `public_html`. For a cPanel account without Terminal, upload `deploy/tekb-fresh-install.zip` and use the **Run NPM Install** / **Run JS Script** buttons; no build step is needed.
-- The app is a standard Next.js server app (`npm run build && npm start`). Use a persistent disk for SQLite, or point the data layer at a managed database before scaling horizontally.
+- **cPanel:** follow [CPANEL_DEPLOYMENT.md](./CPANEL_DEPLOYMENT.md). Use Node.js 20.12+ (22 LTS recommended), startup file `server.js`, and keep the application root outside `public_html`. For a cPanel account without Terminal, upload `deploy/tekb-fresh-install.zip` and use the **Run NPM Install** / **Run JS Script** buttons; no build step is needed. See [SHARED_HOSTING_OPTIMIZATION.md](./SHARED_HOSTING_OPTIMIZATION.md) for the process/memory audit and verification results.
+- The app is a standard Next.js server app (`npm run build && npm start`). `server.js` is the only listener; it does not start background workers or duplicate HTTP servers. Use a persistent disk for SQLite. Do not enable Passenger multiple-process scaling for this deployment: one app process is intended, while the DB design (WAL + `BEGIN IMMEDIATE`) still protects against a second worker during a restart overlap.
 - Schedule `POST /api/cron/reconcile` every minute with `Authorization: Bearer $CRON_SECRET` (or use a platform cron) so pending orders settle/refund.
 - Put a TLS-terminating proxy in front; forward `Host` and `X-Forwarded-Host` unchanged so tenant resolution works.
 - Add wildcard DNS (`*.your-domain.com`) for subdomain tenants and CNAMEs for custom domains.

@@ -28,8 +28,18 @@ export async function ensureWallet(tx: Tx, tenantId: string, userId: string) {
   const [created] = await tx
     .insert(wallets)
     .values({ tenantId, userId, balance: 0, ledgerBalance: 0 })
+    // A funding webhook and a purchase can create the same first wallet from
+    // two workers. Let the unique user index elect one row, then read it back.
+    .onConflictDoNothing()
     .returning();
-  return created;
+  if (created) return created;
+  const [concurrent] = await tx
+    .select()
+    .from(wallets)
+    .where(and(eq(wallets.userId, userId), eq(wallets.tenantId, tenantId)))
+    .limit(1);
+  if (!concurrent) throw new Error('Could not create wallet');
+  return concurrent;
 }
 
 /** Debits a wallet inside an existing DB transaction. Throws on insufficient funds. */

@@ -22,10 +22,15 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // LiteSpeed/Passenger already compresses responses. Compressing again in
+  // Node doubles CPU and memory use on shared hosting and gives no benefit.
+  compress: false,
   // Sandbox preview hosts (*.e2b.app), local subdomain tenants and localhost
   // must be allowed to load dev assets/HMR from the dev server.
   allowedDevOrigins: ['*.e2b.app', '*.localhost', 'localhost', '127.0.0.1'],
-  serverExternalPackages: ['nodemailer', 'web-push'],
+  // Never bundle native modules into the server build. better-sqlite3 must be
+  // loaded from node_modules so its platform-specific binary is used.
+  serverExternalPackages: ['better-sqlite3', 'nodemailer', 'web-push'],
   outputFileTracingIncludes: {
     '/api/**': ['./drizzle/**/*.sql'],
   },
