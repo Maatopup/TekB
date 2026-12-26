@@ -1,14 +1,13 @@
-import Database from 'better-sqlite3';
 import { drizzle, type SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as schema from './schema';
 import { runMigrationsSync } from './migrate-sync';
+import { openSqlite, type SqliteConnection } from './sqlite';
 
 export type Db = SqliteRemoteDatabase<typeof schema>;
 export type Tx = Db;
-type Connection = Database.Database;
-type Statement = Database.Statement<unknown[], unknown[]>;
+type Connection = SqliteConnection;
 
 interface DbState {
   read: Connection;
@@ -54,7 +53,7 @@ function prepareParams(params: unknown[]): unknown[] {
   });
 }
 
-const statementCache = new WeakMap<Connection, Map<string, Statement>>();
+const statementCache = new WeakMap<Connection, Map<string, ReturnType<Connection['prepare']>>>();
 
 function makeProxy(conn: Connection) {
   return async (
@@ -69,11 +68,9 @@ function makeProxy(conn: Connection) {
     }
     let stmt = cache.get(sql);
     if (!stmt) {
-      // Drizzle's sqlite-proxy driver expects rows as arrays. better-sqlite3's
-      // `.raw()` mode returns exactly that without an extra conversion pass.
-      stmt = conn.prepare(sql) as Statement;
-      // .raw() throws on statements that do not return rows (plain INSERT /
-      // UPDATE / DELETE), so only enable it for reader statements.
+      // Drizzle's sqlite-proxy driver expects rows as arrays. The driver
+      // abstraction enables raw/array mode where the binding supports it.
+      stmt = conn.prepare(sql);
       if (stmt.reader) stmt.raw();
       if (cache.size > 400) cache.clear();
       cache.set(sql, stmt);
@@ -97,8 +94,8 @@ function openConnections() {
   if (!memory) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
   }
-  const read = new Database(file);
-  const write = memory ? read : new Database(file);
+  const read = openSqlite(file);
+  const write = memory ? read : openSqlite(file);
   for (const conn of new Set([read, write])) {
     // WAL + IMMEDIATE transactions serialise writers across Passenger workers.
     // The generous busy timeout makes a second worker wait instead of failing

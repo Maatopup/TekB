@@ -1,7 +1,7 @@
-import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runMigrationsSync } from '../src/db/migrate-sync';
+import { openSqlite } from '../src/db/sqlite';
 
 try {
   process.loadEnvFile?.('.env');
@@ -13,7 +13,7 @@ try {
 const url = (process.env.DATABASE_URL ?? 'file:./data/tekb.db').replace(/^file:/, '');
 const file = path.isAbsolute(url) ? url : path.join(process.cwd(), url);
 fs.mkdirSync(path.dirname(file), { recursive: true });
-const db = new Database(file);
+const db = openSqlite(file);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 db.pragma('busy_timeout = 15000');

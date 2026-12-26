@@ -50,6 +50,26 @@ function databasePath() {
   return path.isAbsolute(configured) ? configured : path.resolve(appRoot, configured);
 }
 
+function openReadonly(file) {
+  const requested = (process.env.TEKB_SQLITE_DRIVER || '').trim().toLowerCase();
+  const useNode = requested === 'node' || requested === 'node:sqlite' || requested === 'builtin';
+  const useBetter = requested === 'better' || requested === 'better-sqlite3' || requested === 'native';
+
+  if (!useNode) {
+    try {
+      const Database = require('better-sqlite3');
+      return new Database(file, { readonly: true, fileMustExist: true });
+    } catch (error) {
+      if (useBetter) throw error;
+    }
+  }
+
+  // Node 22.5+ ships SQLite, so a cPanel host without build tools can still
+  // inspect/migrate the same database file when the native module is missing.
+  const { DatabaseSync } = require('node:sqlite');
+  return new DatabaseSync(file, { readOnly: true });
+}
+
 function needsSetup() {
   if (process.env.AUTO_SETUP === 'false') return false;
 
@@ -58,10 +78,11 @@ function needsSetup() {
 
   let db;
   try {
-    const Database = require('better-sqlite3');
-    db = new Database(file, { readonly: true, fileMustExist: true });
+    db = openReadonly(file);
     const row = db.prepare('select count(*) as count from tenants').get();
-    return !row || Number(row.count) === 0;
+    // better-sqlite3 returns an object; node:sqlite returns an array.
+    const count = Array.isArray(row) ? row[0] : row?.count;
+    return Number(count ?? 0) === 0;
   } catch {
     // The file exists but the schema has not been created yet.
     return true;

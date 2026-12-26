@@ -15,7 +15,7 @@ It ships as:
 
 ## 1. Quick start
 
-Requirements: **Node.js 20.12+**, npm, and a writable `data/` directory. SQLite is provided by the bundled `better-sqlite3` native module (prebuilt binaries are available for Node 20/22 on standard Linux hosts), so no separate database server is needed.
+Requirements: **Node.js 20.12+**, npm, and a writable `data/` directory. SQLite normally uses the `better-sqlite3` native module. On a restricted cPanel host where that native module cannot be installed, Node 22.5+ automatically falls back to the built-in `node:sqlite` driver, using the same database file. No separate database server is needed.
 
 ```bash
 npm install
@@ -58,7 +58,7 @@ Visit the second tenant with **`http://swiftlink.localhost:3000`** (macOS/Linux)
 - **No background workers or polling timers at boot.** Reconciliation and email-queue draining are triggered by the protected `/api/cron/reconcile` endpoint (cPanel cron). WhatsApp is webhook-driven, not a polling bot process.
 - **Single-flight first-run setup.** A `data/.tekb-setup.lock` lease means only one Passenger worker runs migrations/seeding; other workers wait for the database instead of spawning duplicate `tsx` children.
 - **Graceful shutdown.** `SIGTERM`/`SIGINT` stop accepting requests, drain keep-alive connections, close Next.js, and close both SQLite handles. The notification SSE route clears its interval and timeout on client disconnect.
-- **Cross-worker safety.** `better-sqlite3` uses WAL, a 15-second busy timeout and `BEGIN IMMEDIATE`; wallet credits, payments, commissions, notification inserts, WhatsApp inbound messages and cron runs all use database-level idempotency keys.
+- **Cross-worker safety.** The SQLite driver uses WAL, a 15-second busy timeout and `BEGIN IMMEDIATE`; wallet credits, payments, commissions, notification inserts, WhatsApp inbound messages and cron runs all use database-level idempotency keys.
 
 ---
 
@@ -139,7 +139,7 @@ android/                 Capacitor Android project
 public/                  icons, manifest assets, service worker
 ```
 
-**Data layer.** SQLite via `better-sqlite3` and Drizzle's `sqlite-proxy`. All money is integer **kobo**. Writes are serialised through one connection with `BEGIN IMMEDIATE`, a 15-second busy timeout and a process-local mutex; `withTransaction(tx => …)` must be used for multi-statement mutations. This keeps wallet/payment operations safe when several Passenger workers share the same database file.
+**Data layer.** SQLite via `better-sqlite3` and Drizzle's `sqlite-proxy` (with a built-in `node:sqlite` fallback on Node 22.5+ when the native module is unavailable). All money is integer **kobo**. Writes are serialised through one connection with `BEGIN IMMEDIATE`, a 15-second busy timeout and a process-local mutex; `withTransaction(tx => …)` must be used for multi-statement mutations. This keeps wallet/payment operations safe when several Passenger workers share the same database file.
 
 **Provider adapters.** `src/lib/providers/presets.ts` contains default base URLs, endpoint paths and field mappings for each documented provider. Credentials and mapping overrides are entered in **Admin → Providers** and encrypted before storage. Because the three provider docs are partly login-gated, a **generic JSON adapter** with editable endpoint paths/mappings and a **mock adapter** cover every flow end-to-end.
 

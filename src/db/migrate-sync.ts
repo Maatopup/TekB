@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type Database from 'better-sqlite3';
+import type { SqliteConnection } from './sqlite';
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'drizzle');
 
@@ -26,7 +26,7 @@ export function splitMigrationStatements(sql: string): string[] {
  * loser waits on busy_timeout, then sees the winner's row and skips, instead of
  * failing with "duplicate column name" halfway through the schema.
  */
-export function runMigrationsSync(conn: Database.Database): void {
+export function runMigrationsSync(conn: SqliteConnection): void {
   conn.exec(`CREATE TABLE IF NOT EXISTS __migrations (
     id TEXT PRIMARY KEY,
     applied_at INTEGER NOT NULL

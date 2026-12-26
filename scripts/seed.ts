@@ -12,12 +12,12 @@
  *   Customer             : demo@tekb.ng     / Demo@12345
  *   Second tenant admin  : admin@swiftlink.ng / Admin@12345
  */
-import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { and, eq } from 'drizzle-orm';
 import { runMigrationsSync } from '../src/db/migrate-sync';
+import { openSqlite } from '../src/db/sqlite';
 import { withTransaction, db, closeDatabase } from '../src/db';
 import * as schema from '../src/db/schema';
 import { encrypt } from '../src/lib/crypto';
@@ -34,7 +34,7 @@ const DB_URL = (process.env.DATABASE_URL ?? 'file:./data/tekb.db').replace(/^fil
 const DB_FILE = path.isAbsolute(DB_URL) ? DB_URL : path.join(process.cwd(), DB_URL);
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 
-const conn = new Database(DB_FILE);
+const conn = openSqlite(DB_FILE);
 conn.pragma('journal_mode = WAL');
 conn.pragma('foreign_keys = ON');
 conn.pragma('busy_timeout = 15000');

@@ -109,13 +109,16 @@ test('runtime database integration', async (t) => {
 
   await t.test('the migration runner is idempotent when a database is already current', async () => {
     const { runMigrationsSync } = await import('../src/db/migrate-sync');
-    const Database = (await import('better-sqlite3')).default;
-    const conn = new Database(':memory:');
+    const { openSqlite } = await import('../src/db/sqlite');
+    const conn = openSqlite(':memory:');
     try {
       runMigrationsSync(conn);
       runMigrationsSync(conn);
-      const row = conn.prepare('select count(*) as count from __migrations').get() as { count: number };
-      assert.ok(row.count > 0);
+      const row = conn.prepare('select count(*) as count from __migrations').get() as
+        | { count: number }
+        | [number];
+      const count = Array.isArray(row) ? Number(row[0]) : Number(row.count);
+      assert.ok(count > 0);
     } finally {
       conn.close();
     }
